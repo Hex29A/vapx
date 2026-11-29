@@ -1,14 +1,16 @@
 use anyhow::bail;
 
-use crate::vapix::client::VapixClient;
+use crate::vapix::client::{unavailable, VapixClient};
+
+const ZIPSTREAM: &str = "ZipStream API";
 
 /// List available ZipStream profiles via the XML CGI.
 /// Returns the raw XML response.
 pub fn list_profiles(client: &VapixClient) -> anyhow::Result<String> {
-    let text = client.get_text("/axis-cgi/zipstream/listprofiles.cgi", &[])?;
+    let text = client.get_text("/axis-cgi/zipstream/listprofiles.cgi", &[]).map_err(unavailable(ZIPSTREAM))?;
     let lower = text.to_lowercase();
     if lower.contains("<error>") || lower.contains("not found") {
-        bail!("ZipStream API not available on this camera. Use 'vapx discover' to check supported APIs.");
+        bail!("{ZIPSTREAM} is not available on this camera. Use 'vapx discover' to check supported APIs.");
     }
     Ok(text)
 }
@@ -20,10 +22,10 @@ pub fn set_profile(client: &VapixClient, profile: &str, level: u32) -> anyhow::R
     let text = client.get_text(
         "/axis-cgi/zipstream/setprofile.cgi",
         &[("profile", profile), ("level", &level.to_string())],
-    )?;
+    ).map_err(unavailable(ZIPSTREAM))?;
     let lower = text.to_lowercase();
     if lower.contains("<error>") || lower.contains("not found") {
-        bail!("ZipStream API not available on this camera. Use 'vapx discover' to check supported APIs.");
+        bail!("{ZIPSTREAM} is not available on this camera. Use 'vapx discover' to check supported APIs.");
     }
     Ok(text)
 }
@@ -64,4 +66,19 @@ pub fn parse_profiles(xml: &str) -> anyhow::Result<serde_json::Value> {
     }
     result.insert("profiles".into(), serde_json::json!(profiles));
     Ok(serde_json::Value::Object(result))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vapix::testserver::{Reply, TestServer};
+
+    /// AXIS OS 9.80 on a device without ZipStream: the CGI is a 404.
+    #[test]
+    fn a_camera_without_zipstream_says_so() {
+        let srv = TestServer::start(|_| Reply::Text(404, "404 Not Found"));
+        let msg = list_profiles(&srv.client()).unwrap_err().to_string();
+        assert!(msg.starts_with("ZipStream API is not available on this camera"), "{msg}");
+        assert!(!msg.contains("HTTP 404"), "{msg}");
+    }
 }

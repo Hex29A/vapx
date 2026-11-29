@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.36.2
+
+Clear errors on AXIS OS 9.80 (#115).
+
+### Fixed
+- **Missing APIs say so.** `zipstream`, `viewarea` and `overlay` (CLI and MCP tools) answered a device without the CGI with a bare `HTTP 404`; they now say that the ZipStream, view area or dynamic overlay API is not available on this camera. Only a missing endpoint (HTTP 404, 405 or 501) is reworded; other failures pass through as before.
+- **`ssh status`, `enable` and `disable` on a device without SSH** reported the raw `param.cgi` error together with the `ssh.cgi` 404. When the device has neither `root.Network.SSH` nor `ssh.cgi`, the message now says that SSH is not available on this camera.
+- **`mqtt events` on AXIS OS 9.80** failed with VAPIX error 2100, because the event bridge was always called with API version 1.2. A refused version is now followed by `getSupportedVersions` and a retry with the newest older 1.x the device lists (1.1, then 1.0 if it lists nothing). If none is accepted, the message names the versions tried. The same applies to `mqtt events --add`, `--remove` and `--clear` and the MCP tools. Devices that accept 1.2 get one request, as before.
+
 ## v0.36.1
 
 Firmware compatibility test script and recorded AXIS OS 10.12 responses (#113).

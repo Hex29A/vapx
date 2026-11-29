@@ -71,6 +71,29 @@ pub fn is_not_supported(err: &anyhow::Error) -> bool {
     text.contains("not supported") || text.contains("unsupported")
 }
 
+/// Whether `err` is an HTTP answer that says the endpoint does not exist on
+/// the device (404, 405 or 501). Narrower than [`is_not_supported`]: a VAPIX
+/// error whose text says "not supported" (a bad parameter value, an API
+/// version) is left alone, since the endpoint is there.
+pub fn is_missing_endpoint(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<HttpError>().is_some_and(|e| matches!(e.status, 404 | 405 | 501))
+}
+
+/// Turn a missing endpoint (see [`is_missing_endpoint`]) into a message that
+/// names the API; any other error passes through unchanged. For `map_err`:
+/// `client.post_json(..).map_err(unavailable("Dynamic overlay API"))`.
+pub fn unavailable(api: &str) -> impl FnOnce(anyhow::Error) -> anyhow::Error + '_ {
+    move |e| {
+        if is_missing_endpoint(&e) {
+            anyhow::anyhow!(
+                "{api} is not available on this camera. Use 'vapx discover' to check supported APIs."
+            )
+        } else {
+            e
+        }
+    }
+}
+
 /// How a request may be retried after a failure.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Retry {
@@ -910,5 +933,16 @@ mod tests {
         assert!(!is_not_supported(&http(500)));
         assert!(is_not_supported(&anyhow::anyhow!("VAPIX error 1000: method not supported")));
         assert!(!is_not_supported(&anyhow::anyhow!("operation timed out")));
+    }
+
+    #[test]
+    fn unavailable_names_the_api_only_for_a_missing_endpoint() {
+        let http = |status| anyhow::Error::from(HttpError { status, message: "404 Not Found".into() });
+        let msg = unavailable("Example API")(http(404)).to_string();
+        assert!(msg.starts_with("Example API is not available on this camera"), "{msg}");
+        assert!(!msg.contains("HTTP 404"), "{msg}");
+        assert_eq!(unavailable("Example API")(http(500)).to_string(), "HTTP 500: 404 Not Found");
+        let vapix = anyhow::anyhow!("VAPIX error 2100: 'apiVersion' value (1.2) not supported");
+        assert!(unavailable("Example API")(vapix).to_string().starts_with("VAPIX error 2100"));
     }
 }

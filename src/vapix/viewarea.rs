@@ -1,9 +1,15 @@
 use crate::vapix::client::VapixClient;
 use serde_json::{json, Value};
 
+/// One call to a view area CGI. Devices without view areas (some on AXIS OS
+/// 9.80) answer HTTP 404, which becomes a plain message.
+fn call(client: &VapixClient, path: &str, body: &Value) -> anyhow::Result<Value> {
+    client.post_json(path, body).map_err(crate::vapix::client::unavailable("View area API"))
+}
+
 /// List all view areas.
 pub fn list(client: &VapixClient) -> anyhow::Result<Value> {
-    client.post_json("/axis-cgi/viewarea/info.cgi", &json!({
+    call(client, "/axis-cgi/viewarea/info.cgi", &json!({
         "apiVersion": "1.0",
         "method": "list",
     }))
@@ -11,7 +17,7 @@ pub fn list(client: &VapixClient) -> anyhow::Result<Value> {
 
 /// Get info for a specific view area by ID.
 pub fn get_info(client: &VapixClient, view_area_id: i64) -> anyhow::Result<Value> {
-    client.post_json("/axis-cgi/viewarea/info.cgi", &json!({
+    call(client, "/axis-cgi/viewarea/info.cgi", &json!({
         "apiVersion": "1.0",
         "method": "getImageSize",
         "params": {
@@ -29,7 +35,7 @@ pub fn set_geometry(
     width: i32,
     height: i32,
 ) -> anyhow::Result<Value> {
-    client.post_json("/axis-cgi/viewarea/info.cgi", &json!({
+    call(client, "/axis-cgi/viewarea/info.cgi", &json!({
         "apiVersion": "1.0",
         "method": "setGeometry",
         "params": {
@@ -98,7 +104,7 @@ pub fn configure_geometry(
     horizontal_size: i64,
     vertical_size: i64,
 ) -> anyhow::Result<Value> {
-    let resp = client.post_json("/axis-cgi/viewarea/configure.cgi", &json!({
+    let resp = call(client, "/axis-cgi/viewarea/configure.cgi", &json!({
         "apiVersion": "1.0",
         "method": "setGeometry",
         "params": {
@@ -116,10 +122,24 @@ pub fn configure_geometry(
 
 /// Reset a view area to its factory geometry (the full canvas).
 pub fn reset_geometry(client: &VapixClient, view_area_id: i64) -> anyhow::Result<Value> {
-    let resp = client.post_json("/axis-cgi/viewarea/configure.cgi", &json!({
+    let resp = call(client, "/axis-cgi/viewarea/configure.cgi", &json!({
         "apiVersion": "1.0",
         "method": "resetGeometry",
         "params": {"viewAreaId": view_area_id},
     }))?;
     Ok(super::data_of(resp))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vapix::testserver::{Reply, TestServer};
+
+    /// AXIS OS 9.80 on a device without view areas: the CGI is a 404.
+    #[test]
+    fn a_camera_without_view_areas_says_so() {
+        let srv = TestServer::start(|_| Reply::Text(404, "404 Not Found"));
+        let msg = list(&srv.client()).unwrap_err().to_string();
+        assert!(msg.starts_with("View area API is not available on this camera"), "{msg}");
+    }
 }
