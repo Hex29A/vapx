@@ -27,7 +27,7 @@ pub fn is_enabled(client: &VapixClient) -> anyhow::Result<bool> {
         Ok(v) => Ok(v),
         Err(param_err) => {
             let resp = call_cgi(client, "getSshInfo", json!({}))
-                .map_err(|cgi_err| anyhow::anyhow!("{}; {}", param_err, cgi_err))?;
+                .map_err(|cgi_err| combine(param_err.to_string(), cgi_err))?;
             resp.pointer("/data/enabled")
                 .and_then(|v| v.as_bool())
                 .ok_or_else(|| anyhow::anyhow!("{}; ssh.cgi gave no data.enabled", param_err))
@@ -41,9 +41,25 @@ pub fn set_enabled(client: &VapixClient, enabled: bool) -> anyhow::Result<()> {
     let value = if enabled { "yes" } else { "no" };
     if let Err(param_err) = params::update(client, &[(ENABLED_PARAM, value)]) {
         call_cgi(client, "setSshConfiguration", json!({ "enabled": enabled }))
-            .map_err(|cgi_err| anyhow::anyhow!("{}; {}", param_err, cgi_err))?;
+            .map_err(|cgi_err| combine(param_err.to_string(), cgi_err))?;
     }
     Ok(())
+}
+
+/// What to say when the SSH service switch is not on the device at all:
+/// neither the parameter nor `ssh.cgi` exists (seen on AXIS OS 9.80 devices).
+pub const NOT_AVAILABLE: &str = "SSH is not available on this camera: it has no \
+    root.Network.SSH parameters and no ssh.cgi. Use 'vapx discover' to check supported APIs.";
+
+/// The error when both the parameter and `ssh.cgi` failed. If the device
+/// answered that it has neither, say that plainly; otherwise keep both causes.
+fn combine(param_err: String, cgi_err: anyhow::Error) -> anyhow::Error {
+    let param_missing = param_err.starts_with("param.cgi:") || param_err.contains("not reported by the device");
+    if param_missing && crate::vapix::client::is_missing_endpoint(&cgi_err) {
+        anyhow::anyhow!(NOT_AVAILABLE)
+    } else {
+        anyhow::anyhow!("{}; {}", param_err, cgi_err)
+    }
 }
 
 /// One call to `ssh.cgi`. The CGI reports failures as HTTP 200 with an
@@ -259,6 +275,39 @@ fn parse_enabled(text: &str) -> anyhow::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vapix::testserver::{Reply, TestServer};
+
+    /// AXIS OS 9.80 on a device without SSH: param.cgi has no such group and
+    /// ssh.cgi is a 404.
+    fn camera_without_ssh() -> TestServer {
+        TestServer::start(|req| {
+            if req.contains("param.cgi") {
+                Reply::Text(200, "# Error: Error -1 getting param in group 'root.Network.SSH'\r\n")
+            } else {
+                Reply::Text(404, "404 Not Found")
+            }
+        })
+    }
+
+    #[test]
+    fn status_on_a_camera_without_ssh_says_so() {
+        let srv = camera_without_ssh();
+        let msg = is_enabled(&srv.client()).unwrap_err().to_string();
+        assert_eq!(msg, NOT_AVAILABLE);
+    }
+
+    #[test]
+    fn a_real_failure_keeps_both_causes() {
+        let srv = TestServer::start(|req| {
+            if req.contains("param.cgi") {
+                Reply::Text(200, "# Error: Error -1 getting param in group 'root.Network.SSH'\r\n")
+            } else {
+                Reply::Text(403, "Forbidden")
+            }
+        });
+        let msg = is_enabled(&srv.client()).unwrap_err().to_string();
+        assert!(msg.contains("param.cgi") && msg.contains("HTTP 403"), "{msg}");
+    }
 
     #[test]
     fn test_parse_enabled_yes() {

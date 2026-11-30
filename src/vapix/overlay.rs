@@ -4,6 +4,12 @@ use crate::vapix::client::VapixClient;
 
 const OVERLAY_CGI: &str = "/axis-cgi/dynamicoverlay/dynamicoverlay.cgi";
 
+/// One call to the dynamic overlay CGI. AXIS OS 9.80 on some devices has no
+/// such CGI and answers HTTP 404, which becomes a plain message.
+fn call(client: &VapixClient, body: &Value) -> anyhow::Result<Value> {
+    client.post_json(OVERLAY_CGI, body).map_err(crate::vapix::client::unavailable("Dynamic overlay API"))
+}
+
 /// List all overlays.
 pub fn list(client: &VapixClient) -> anyhow::Result<Value> {
     let body = json!({
@@ -11,7 +17,7 @@ pub fn list(client: &VapixClient) -> anyhow::Result<Value> {
         "method": "list",
         "params": {}
     });
-    client.post_json(OVERLAY_CGI, &body)
+    call(client, &body)
 }
 
 /// Add a text overlay.
@@ -46,7 +52,7 @@ pub fn add_text(
         "method": "addText",
         "params": params,
     });
-    client.post_json(OVERLAY_CGI, &body)
+    call(client, &body)
 }
 
 /// Update a text overlay.
@@ -83,7 +89,7 @@ pub fn set_text(
         "method": "setText",
         "params": params,
     });
-    client.post_json(OVERLAY_CGI, &body)
+    call(client, &body)
 }
 
 /// Remove an overlay by identity.
@@ -95,7 +101,7 @@ pub fn remove(client: &VapixClient, identity: u32) -> anyhow::Result<Value> {
             "identity": identity,
         }
     });
-    client.post_json(OVERLAY_CGI, &body)
+    call(client, &body)
 }
 
 /// Get overlay capabilities.
@@ -104,5 +110,28 @@ pub fn get_capabilities(client: &VapixClient) -> anyhow::Result<Value> {
         "apiVersion": "1.0",
         "method": "getOverlayCapabilities",
     });
-    client.post_json(OVERLAY_CGI, &body)
+    call(client, &body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vapix::testserver::{Reply, TestServer};
+
+    /// AXIS OS 9.80 on a device without dynamic overlays: the CGI is a 404.
+    #[test]
+    fn a_camera_without_the_overlay_cgi_says_so() {
+        let srv = TestServer::start(|_| Reply::Text(404, "404 Not Found"));
+        for err in [list(&srv.client()).unwrap_err(), get_capabilities(&srv.client()).unwrap_err()] {
+            let msg = err.to_string();
+            assert!(msg.starts_with("Dynamic overlay API is not available on this camera"), "{msg}");
+        }
+    }
+
+    #[test]
+    fn other_failures_are_not_reported_as_missing() {
+        let srv = TestServer::start(|_| Reply::Text(403, "Forbidden"));
+        let msg = list(&srv.client()).unwrap_err().to_string();
+        assert!(!msg.contains("not available"), "{msg}");
+    }
 }
