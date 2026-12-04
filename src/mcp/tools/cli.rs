@@ -13,16 +13,16 @@ use anyhow::{anyhow, bail, Context};
 use serde_json::{json, Map, Value};
 
 use super::write::{exports_dir, safe_filename};
-use super::{json_out, Args, Handler, Out};
+use super::{text_out, untrusted, json_out, Args, Handler, Out};
 use crate::fsutil::write_private;
 use crate::cmd::{audit, fw, health, param_to_json};
 use crate::mcp::camera::{self, Cam};
-use crate::vapix::{acap_install, certs, data_of, disk, firmware, image, o3c, params, selftest, streamurl, zipstream};
+use crate::vapix::{acap_install, aoa, certs, data_of, disk, firmware, image, o3c, params, selftest, streamurl, zipstream};
 
 /// Tools in this file that do not change anything.
 pub const READ_ONLY: &[&str] = &[
     "firmware_status", "firmware_check", "param_get", "imaging_get", "fleet_health", "security_audit",
-    "diff_params", "cert_list", "stream_urls", "zipstream_status", "disk_status", "o3c_status",
+    "diff_params", "cert_list", "stream_urls", "zipstream_status", "disk_status", "o3c_status", "get_aoa_config",
 ];
 
 pub fn handlers() -> Vec<(&'static str, Handler)> {
@@ -49,6 +49,7 @@ pub fn handlers() -> Vec<(&'static str, Handler)> {
         ("o3c_status", o3c_status),
         ("o3c_mode", o3c_mode),
         ("install_application", install_application),
+        ("get_aoa_config", get_aoa_config),
     ]
 }
 
@@ -362,6 +363,22 @@ fn run_selftest(args: &Args) -> anyhow::Result<Vec<Out>> {
 
 fn zipstream_status(args: &Args) -> anyhow::Result<Vec<Out>> {
     on_camera(args, |c| zipstream::parse_profiles(&zipstream::list_profiles(&c.client)?))
+}
+
+// ---- object analytics ----
+
+/// Scenario names and other texts in the configuration are set by whoever can
+/// write to the camera, so the answer is marked as untrusted camera data.
+fn get_aoa_config(args: &Args) -> anyhow::Result<Vec<Out>> {
+    let cam = args.camera()?;
+    let config = aoa::get_configuration(&cam.client)?;
+    let out = if args.opt_bool("full")? == Some(true) {
+        config
+    } else {
+        json!({"scenarios": aoa::list_scenarios(&config)})
+    };
+    let body = serde_json::to_string_pretty(&out)?;
+    Ok(text_out(untrusted(&cam.id, "object analytics configuration", &body)))
 }
 
 // ---- disks ----

@@ -64,6 +64,8 @@ pub enum Commands {
     Reboot(cmd::fw::RebootArgs),
     /// ACAP application management
     Acap(cmd::acap::AcapCmd),
+    /// AXIS Object Analytics scenarios (list, show)
+    Aoa(cmd::aoa::AoaCmd),
     /// PTZ control (pan, tilt, zoom)
     Ptz(cmd::ptz::PtzCmd),
     /// Parameter management
@@ -263,6 +265,7 @@ fn main() {
         )),
         Commands::Reboot(args) => cmd::fw::run_reboot(args),
         Commands::Acap(cmd) => cmd.run(),
+        Commands::Aoa(cmd) => cmd.run(),
         Commands::Ptz(cmd) => cmd.run(),
         Commands::Param(cmd) => cmd.run(),
         Commands::User(cmd) => cmd.run(),

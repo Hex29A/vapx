@@ -1,4 +1,5 @@
 pub mod analyticsmetadata;
+pub mod aoa;
 pub mod applications;
 pub mod audio;
 pub mod audio_clip;

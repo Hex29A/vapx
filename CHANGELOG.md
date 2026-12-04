@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.37.0
+
+AXIS Object Analytics scenarios can be read (#117).
+
+### Added
+- **`vapx aoa list <camera>`** lists the Object Analytics scenarios: id, name, type, object classes, filters (with their values) and the area or line as vertices. The area is in the camera's -1..1 frame. This answers "which scenario fired, and where is its area".
+- **`vapx aoa show <camera>`** prints the whole configuration the camera returns, as JSON (or YAML with `--format yaml`), for backup or for diffing two cameras.
+- **MCP tool `get_aoa_config`** (read-only): the scenario summary, or the full configuration with `full: true`. Scenario names are set by whoever can write to the camera, so the answer is marked as untrusted camera data.
+- A camera without the application answers that Object Analytics is not available on it.
+
+Changing scenarios (filters, object classes) is not part of this release.
+
 ## v0.36.2
 
 Clear errors on AXIS OS 9.80 (#115).

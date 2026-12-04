@@ -142,6 +142,7 @@ The `host` argument can be an IP address, hostname, or a camera name defined in 
 | `signedvideo` | Signed video management (status, enable, disable) |
 | `zipstream` | ZipStream compression profiles (status, set) |
 | `viewarea` | View area management (list, get, set geometry) |
+| `aoa` | AXIS Object Analytics scenarios, read-only (list: id, name, type, object classes, filters, areas; show: the full configuration) |
 | `config` | Manage cameras.yaml (path, check, list, init, add, rename, group) |
 | `enroll` | Set up a factory-default camera: create the initial account and add it to cameras.yaml |
 | `systemready` | Device readiness and factory-default state (works without credentials) |
@@ -278,6 +279,10 @@ vapx signedvideo enable 192.168.1.100 -u admin -p secret
 # ZipStream compression
 vapx zipstream status 192.168.1.100 -u admin -p secret
 vapx zipstream set 192.168.1.100 --profile classic --level 1 -u admin -p secret
+
+# AXIS Object Analytics: which scenario is which, and where its area lies
+vapx aoa list 192.168.1.100 -u admin -p secret
+vapx aoa show 192.168.1.100 -u admin -p secret > aoa-backup.json
 
 # View areas
 vapx viewarea list 192.168.1.100 -u admin -p secret
@@ -562,7 +567,7 @@ credentials on AXIS OS 9.50 and later.
 
 ### Tools
 
-100 tools: the 78 of the Python server, plus 22 for features of the CLI it never had (firmware, parameters, imaging, fleet health, audits, backups, diffs, certificates, stream URLs, self test, ZipStream, disks, O3C, ACAP install). "read" tools only look; "write" tools change a camera, run something on it, or write a file on the machine running the server.
+101 tools: the 78 of the Python server, plus 23 for features of the CLI it never had (firmware, parameters, imaging, fleet health, audits, backups, diffs, certificates, stream URLs, self test, ZipStream, disks, O3C, ACAP install, Object Analytics). "read" tools only look; "write" tools change a camera, run something on it, or write a file on the machine running the server.
 
 | Tool | Access | What it does |
 |---|---|---|
@@ -588,6 +593,7 @@ credentials on AXIS OS 9.50 and later.
 | `firmware_status` | read | Show the camera's firmware status: active and inactive versions, build date and whether the firmware is committed. |
 | `firmware_upgrade` | write | Upload a firmware .bin file from the server's disk and install it. |
 | `fleet_health` | read | Check the health of several cameras in parallel: reachability, model, firmware, latency and issues. |
+| `get_aoa_config` | read | Read the AXIS Object Analytics scenarios of a camera: id, name, type, object classes, filters and areas (or the full configuration). |
 | `get_audio_settings` | read | Get audio device settings — input/output configuration, gain levels, mute status, and connection types. |
 | `get_audit_log` | read | Read the security audit log from an Axis camera. |
 | `get_camera_info` | read | Get device information for an Axis camera: model, serial number, firmware version, hardware ID, architecture, etc. |
@@ -1008,6 +1014,7 @@ src/
     signedvideo.rs     # vapx signedvideo — signed video
     zipstream.rs       # vapx zipstream — ZipStream compression
     viewarea.rs        # vapx viewarea — view area management
+    aoa.rs             # vapx aoa — Object Analytics scenarios (read-only)
     config.rs          # vapx config — config management
     enroll.rs          # vapx enroll — factory-default camera setup
     confirm.rs         # --yes / terminal confirmation for destructive commands
@@ -1082,6 +1089,7 @@ tests/
 - [x] Signed Video (`signedvideo.cgi`)
 - [x] ZipStream Compression (`zipstream/*.cgi`)
 - [x] View Area Management (`viewarea/info.cgi`)
+- [x] AXIS Object Analytics, read-only (`/local/objectanalytics/control.cgi`)
 - [x] Audio Clip Management (`mediaclip.cgi`)
 - [x] Systemready (`systemready.cgi`) — unauthenticated readiness and needs-setup state
 
