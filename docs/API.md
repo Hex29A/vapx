@@ -47,6 +47,7 @@ network call and are omitted below.
 | `signedvideo` | `signedvideo.cgi`, `param.cgi` | status/enable/disable via `signedvideo.cgi`; falls back to `param.cgi` if that 404s |
 | `zipstream` | `zipstream/listprofiles.cgi`, `zipstream/setprofile.cgi` | POST JSON-RPC |
 | `viewarea` | `viewarea/info.cgi` | POST JSON-RPC (list/get/set geometry) |
+| `aoa` | `/local/objectanalytics/control.cgi` | POST JSON-RPC `getConfiguration` (read-only: `list` summarizes the scenarios, `show` prints the raw configuration) |
 | `audit` | composite | reads params, users, and other state already covered above and scores it — no endpoint of its own |
 | `log` | `systemlog.cgi`, `accesslog.cgi`, `serverreport.cgi` | GET, plain text |
 | `systemready` | `systemready.cgi` | GET, the one endpoint that answers without credentials — used both standalone and internally by `enroll` |

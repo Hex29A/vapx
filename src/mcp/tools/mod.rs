@@ -548,7 +548,7 @@ mod tests {
         "firmware_status", "firmware_check", "firmware_upgrade", "param_get", "param_set", "imaging_get",
         "imaging_set", "fleet_health", "security_audit", "backup_params", "diff_params", "cert_list",
         "stream_urls", "selftest", "zipstream_status", "disk_status", "disk_format", "disk_encrypt",
-        "disk_retention", "o3c_status", "o3c_mode", "install_application",
+        "disk_retention", "o3c_status", "o3c_mode", "install_application", "get_aoa_config",
     ];
 
     #[test]
@@ -709,7 +709,7 @@ mod tests {
         let all = offered(Policy::new(Mode::All, vec![]));
         assert!(read.iter().all(|n| write.contains(n)) && write.iter().all(|n| all.contains(n)));
         assert!(read.len() < write.len() && write.len() < all.len());
-        assert_eq!(all.len(), 100);
+        assert_eq!(all.len(), 101);
         for n in ["get_camera_info", "snapshot_all", "poll_events", "list_overlays"] {
             assert!(read.iter().any(|x| x == n), "{n}");
         }

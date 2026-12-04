@@ -1,4 +1,5 @@
 pub mod acap;
+pub mod aoa;
 pub mod audio;
 pub mod clip;
 pub mod audit;

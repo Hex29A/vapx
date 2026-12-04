@@ -1,5 +1,25 @@
 [
   {
+    "name": "get_aoa_config",
+    "description": "Read the AXIS Object Analytics (AOA) scenarios of a camera: for each scenario its id, name, type (motion, fence, crosslines, occupancy ...), object classes, filters (minimum time in area, size, short-lived objects) and the area or line as vertices. Use it to find out which scenario fired and where its area lies. Set full to get the camera's whole configuration instead (devices, perspectives, overlays). Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "camera_id": {
+          "type": "string",
+          "description": "Camera identifier from list_cameras"
+        },
+        "full": {
+          "type": "boolean",
+          "description": "Return the camera's full configuration instead of the scenario summary (default false)"
+        }
+      },
+      "required": [
+        "camera_id"
+      ]
+    }
+  },
+  {
     "name": "firmware_status",
     "description": "Show the camera's firmware status: active and inactive versions, build date and whether the firmware is committed.",
     "inputSchema": {
