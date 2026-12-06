@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.37.2
+
+Release-only update. The release jobs for v0.37.0 and v0.37.1 were cancelled by the CI provider (no macOS runner available) before binaries were published, so neither has a release. 0.37.2 carries the same code and is the first release with `vapx aoa`.
+
 ## v0.37.1
 
 Release-only update. The v0.37.0 release job was cancelled by the CI provider before binaries were published, so 0.37.0 has no release; 0.37.1 carries the same code and is the first release with `vapx aoa`.
