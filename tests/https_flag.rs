@@ -31,7 +31,7 @@ fn first_byte_sent(extra: &[&str]) -> u8 {
     let mut child = Command::new(env!("CARGO_BIN_EXE_vapx"))
         .args(["--config", config.to_str().unwrap()])
         .args(extra)
-        .args(["info", "127.0.0.1", "-u", "root", "-p", "pass", "--port", &port.to_string(), "--timeout", "2"])
+        .args(["info", "127.0.0.1", "-u", "root", "--port", &port.to_string(), "--timeout", "2"]).env("VAPX_PASS", "pass")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

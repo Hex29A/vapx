@@ -35,7 +35,7 @@ pub struct ClipPlayCmd {
     pub name: String,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -57,7 +57,7 @@ pub struct ClipUploadCmd {
     pub name: Option<String>,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -76,7 +76,7 @@ pub struct ClipDeleteCmd {
     pub name: String,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -85,6 +85,9 @@ pub struct ClipDeleteCmd {
     /// Request timeout in seconds
     #[arg(long)]
     pub timeout: Option<u64>,
+    /// Confirm the deletion
+    #[arg(short, long)]
+    pub yes: bool,
 }
 
 impl ClipCmd {
@@ -130,6 +133,7 @@ impl ClipCmd {
                 Ok(())
             }
             ClipCommands::Delete(cmd) => {
+                crate::cmd::confirm::confirm(&format!("Deleting clip {} from {}", cmd.name, cmd.host), cmd.yes)?;
                 let (creds, host) = crate::cmd::resolve_cam(&cmd.host, cmd.user.as_deref(), cmd.pass.as_deref(), cmd.port, cmd.insecure)?;
                 let client = crate::cmd::make_client(&host, creds, cmd.timeout);
                 let id = audio_clip::delete_clip(&client, &cmd.name)?;

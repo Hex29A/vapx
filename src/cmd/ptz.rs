@@ -91,7 +91,7 @@ pub struct PtzMoveCmd {
     pub direction: Direction,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -111,7 +111,7 @@ pub struct PtzGotoCmd {
     pub host: String,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -157,7 +157,7 @@ pub struct PtzPresetCmd {
     pub save: bool,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -179,7 +179,7 @@ pub struct PtzQueryCmd {
     pub what: QueryType,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -202,7 +202,7 @@ pub struct PtzInfoCmd {
     pub host: String,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,

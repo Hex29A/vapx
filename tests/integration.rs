@@ -9,8 +9,12 @@
 
 use std::process::Command;
 
+/// The camera password goes in the environment (`-p/--pass` is gone: a flag value shows in the
+/// process list). Tests that need another password set `VAPX_PASS` again.
 fn vapx_bin() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_vapx"))
+    let mut c = Command::new(env!("CARGO_BIN_EXE_vapx"));
+    c.env("VAPX_PASS", test_pass()).env("VAPX_NO_INPUT", "1");
+    c
 }
 
 /// Parse JSON envelope from stdout: {"status":"ok","data":...}
@@ -63,7 +67,7 @@ fn test_info_json_output() {
     }
 
     let output = vapx_bin()
-        .args(["info", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["info", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
 
@@ -113,8 +117,6 @@ fn test_info_plain_output() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--plain",
         ])
         .output()
@@ -140,8 +142,6 @@ fn test_info_selective_properties() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--props",
             "Brand,Version,ProdNbr",
         ])
@@ -168,7 +168,8 @@ fn test_info_wrong_credentials() {
     }
 
     let output = vapx_bin()
-        .args(["info", &test_host(), "-u", "root", "-p", "wrongpass"])
+        .env("VAPX_PASS", "wrongpass")
+        .args(["info", &test_host(), "-u", "root"])
         .output()
         .expect("failed to run vapx");
 
@@ -184,7 +185,8 @@ fn test_info_wrong_credentials() {
 #[test]
 fn test_info_unreachable_host() {
     let output = vapx_bin()
-        .args(["info", "192.168.255.254", "-u", "x", "-p", "x"])
+        .env("VAPX_PASS", "x")
+        .args(["info", "192.168.255.254", "-u", "x"])
         .output()
         .expect("failed to run vapx");
 
@@ -228,10 +230,16 @@ defaults:
 cameras:
   testcam:
     host: 192.0.2.10
-    pass: "testpass"
 "#,
     )
     .unwrap();
+    let secrets = tmp.join("secrets.yaml");
+    std::fs::write(&secrets, "testcam: testpass\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&secrets, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
 
     // Test config check
     let output = vapx_bin()
@@ -381,8 +389,6 @@ fn test_snap_default() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "-o",
             out_file.to_str().unwrap(),
         ])
@@ -421,8 +427,6 @@ fn test_snap_with_resolution() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "-o",
             out_file.to_str().unwrap(),
             "--resolution",
@@ -447,7 +451,7 @@ fn test_fw_status_json() {
     }
 
     let output = vapx_bin()
-        .args(["fw", "status", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["fw", "status", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
 
@@ -476,8 +480,6 @@ fn test_fw_status_plain() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--plain",
         ])
         .output()
@@ -504,8 +506,6 @@ fn test_acap_list_json() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -532,8 +532,6 @@ fn test_acap_list_plain() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--plain",
         ])
         .output()
@@ -563,8 +561,6 @@ fn test_ptz_info() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -601,8 +597,6 @@ fn test_ptz_query_position() {
             "position",
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -634,8 +628,6 @@ fn test_ptz_query_limits() {
             "limits",
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--plain",
         ])
         .output()
@@ -662,8 +654,6 @@ fn test_param_list_brand_group() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--group",
             "root.Brand",
         ])
@@ -699,8 +689,6 @@ fn test_param_get_single() {
             "root.Brand.Brand",
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -724,8 +712,6 @@ fn test_param_list_plain() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--group",
             "root.Brand",
             "--plain",
@@ -754,8 +740,6 @@ fn test_user_list_json() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -786,8 +770,6 @@ fn test_user_list_plain() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--plain",
         ])
         .output()
@@ -815,15 +797,14 @@ fn test_user_add_update_remove_lifecycle() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--name",
             test_account,
-            "--pwd",
-            "TestPass123",
+            "--pwd-env",
+            "VAPX_TEST_PWD",
             "--role",
             "viewer",
         ])
+        .env("VAPX_TEST_PWD", "TestPass123")
         .output()
         .expect("failed to run vapx");
 
@@ -848,8 +829,6 @@ fn test_user_add_update_remove_lifecycle() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--plain",
         ])
         .output()
@@ -871,13 +850,12 @@ fn test_user_add_update_remove_lifecycle() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--name",
             test_account,
-            "--pwd",
-            "NewPass456",
+            "--pwd-env",
+            "VAPX_TEST_PWD",
         ])
+        .env("VAPX_TEST_PWD", "NewPass456")
         .output()
         .expect("failed to run vapx");
 
@@ -902,10 +880,9 @@ fn test_user_add_update_remove_lifecycle() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--name",
             test_account,
+            "--yes",
         ])
         .output()
         .expect("failed to run vapx");
@@ -931,8 +908,6 @@ fn test_user_add_update_remove_lifecycle() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--plain",
         ])
         .output()
@@ -968,15 +943,14 @@ fn test_pass_change_lifecycle() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--name",
             test_account,
-            "--pwd",
-            initial_pwd,
+            "--pwd-env",
+            "VAPX_TEST_PWD",
             "--role",
             "viewer",
         ])
+        .env("VAPX_TEST_PWD", initial_pwd)
         .output()
         .expect("failed to run vapx");
 
@@ -993,13 +967,12 @@ fn test_pass_change_lifecycle() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--name",
             test_account,
-            "--pwd",
-            new_pwd,
+            "--pwd-env",
+            "VAPX_TEST_PWD",
         ])
+        .env("VAPX_TEST_PWD", new_pwd)
         .output()
         .expect("failed to run vapx");
 
@@ -1024,10 +997,9 @@ fn test_pass_change_lifecycle() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--name",
             test_account,
+            "--yes",
         ])
         .output()
         .expect("failed to run vapx");
@@ -1055,8 +1027,6 @@ fn test_net_show_json() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -1095,8 +1065,6 @@ fn test_net_show_plain() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--plain",
         ])
         .output()
@@ -1126,8 +1094,6 @@ fn test_net_set_hostname_roundtrip() {
             "root.Network.HostName",
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -1142,8 +1108,6 @@ fn test_net_set_hostname_roundtrip() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--hostname",
             "vapxtest",
         ])
@@ -1166,8 +1130,6 @@ fn test_net_set_hostname_roundtrip() {
             "root.Network.HostName",
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -1183,8 +1145,6 @@ fn test_net_set_hostname_roundtrip() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--hostname",
             &original_hostname,
         ])
@@ -1214,8 +1174,6 @@ fn test_time_show_json() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -1254,8 +1212,6 @@ fn test_time_show_plain() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--plain",
         ])
         .output()
@@ -1282,8 +1238,6 @@ fn test_time_set_ntp_roundtrip() {
             "root.Time.NTP.Server",
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -1298,8 +1252,6 @@ fn test_time_set_ntp_roundtrip() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--ntp",
             "time.google.com",
         ])
@@ -1321,8 +1273,6 @@ fn test_time_set_ntp_roundtrip() {
             "root.Time.NTP.Server",
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -1338,8 +1288,6 @@ fn test_time_set_ntp_roundtrip() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--ntp",
             &original_ntp,
         ])
@@ -1369,8 +1317,6 @@ fn test_hw_show_json() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -1405,8 +1351,6 @@ fn test_hw_show_plain() {
             &test_host(),
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
             "--plain",
         ])
         .output()
@@ -1436,8 +1380,6 @@ fn test_hw_trigger() {
             "output",
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -1459,8 +1401,6 @@ fn test_hw_trigger() {
             "active",
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -1485,8 +1425,6 @@ fn test_hw_trigger() {
             "inactive",
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output()
         .expect("failed to run vapx");
@@ -1507,8 +1445,6 @@ fn test_hw_trigger() {
             "input",
             "-u",
             &test_user(),
-            "-p",
-            &test_pass(),
         ])
         .output();
 }
@@ -1560,7 +1496,7 @@ fn test_discover_json() {
         return;
     }
     let output = vapx_bin()
-        .args(["discover", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["discover", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
 
@@ -1580,7 +1516,7 @@ fn test_discover_plain() {
         return;
     }
     let output = vapx_bin()
-        .args(["discover", &test_host(), "-u", &test_user(), "-p", &test_pass(), "--plain"])
+        .args(["discover", &test_host(), "-u", &test_user(), "--plain"])
         .output()
         .expect("failed to run vapx");
 
@@ -1597,7 +1533,7 @@ fn test_filter_single_key() {
         return;
     }
     let output = vapx_bin()
-        .args(["info", &test_host(), "-u", &test_user(), "-p", &test_pass(), "--filter", "ProdNbr"])
+        .args(["info", &test_host(), "-u", &test_user(), "--filter", "ProdNbr"])
         .output()
         .expect("failed to run vapx");
 
@@ -1614,7 +1550,7 @@ fn test_filter_multiple_keys() {
         return;
     }
     let output = vapx_bin()
-        .args(["info", &test_host(), "-u", &test_user(), "-p", &test_pass(), "--filter", "ProdNbr,SerialNumber"])
+        .args(["info", &test_host(), "-u", &test_user(), "--filter", "ProdNbr,SerialNumber"])
         .output()
         .expect("failed to run vapx");
 
@@ -1633,7 +1569,7 @@ fn test_overlay_list() {
         return;
     }
     let output = vapx_bin()
-        .args(["overlay", "list", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["overlay", "list", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
 
@@ -1656,7 +1592,7 @@ fn test_backup_save_and_restore_dry_run() {
 
     // Save backup of Brand params
     let output = vapx_bin()
-        .args(["backup", "save", &test_host(), "-u", &test_user(), "-p", &test_pass(),
+        .args(["backup", "save", &test_host(), "-u", &test_user(),
             "--group", "root.Brand", "-o", tmp.to_str().unwrap()])
         .output()
         .expect("failed to run vapx");
@@ -1666,7 +1602,7 @@ fn test_backup_save_and_restore_dry_run() {
 
     // Restore with dry-run
     let output = vapx_bin()
-        .args(["backup", "restore", &test_host(), "-u", &test_user(), "-p", &test_pass(),
+        .args(["backup", "restore", &test_host(), "-u", &test_user(),
             "-f", tmp.to_str().unwrap(), "--dry-run"])
         .output()
         .expect("failed to run vapx");
@@ -1688,7 +1624,7 @@ fn test_backup_save_and_restore_dry_run() {
 fn test_log_system() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["log", "system", &test_host(), "-u", &test_user(), "-p", &test_pass(), "-n", "5"])
+        .args(["log", "system", &test_host(), "-u", &test_user(), "-n", "5"])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "log system failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1702,7 +1638,7 @@ fn test_log_system() {
 fn test_log_access() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["log", "access", &test_host(), "-u", &test_user(), "-p", &test_pass(), "-n", "3"])
+        .args(["log", "access", &test_host(), "-u", &test_user(), "-n", "3"])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "log access failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1715,7 +1651,7 @@ fn test_log_access() {
 fn test_stream_rtsp() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["stream", "rtsp", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["stream", "rtsp", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "stream rtsp failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1729,7 +1665,7 @@ fn test_stream_rtsp() {
 fn test_stream_mjpeg() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["stream", "mjpeg", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["stream", "mjpeg", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "stream mjpeg failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1743,7 +1679,7 @@ fn test_stream_mjpeg() {
 fn test_stream_snapshot_url() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["stream", "snapshot", &test_host(), "-u", &test_user(), "-p", &test_pass(), "--plain"])
+        .args(["stream", "snapshot", &test_host(), "-u", &test_user(), "--plain"])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "stream snapshot failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1755,7 +1691,7 @@ fn test_stream_snapshot_url() {
 fn test_audit_json() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["audit", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["audit", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "audit failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1770,7 +1706,7 @@ fn test_audit_json() {
 fn test_audit_plain() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["audit", &test_host(), "-u", &test_user(), "-p", &test_pass(), "--plain"])
+        .args(["audit", &test_host(), "-u", &test_user(), "--plain"])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "audit plain failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1783,7 +1719,7 @@ fn test_audit_plain() {
 fn test_cert_list() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["cert", "list", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["cert", "list", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     // Certificate API may not be available on all cameras, so just check it doesn't crash
@@ -1800,7 +1736,7 @@ fn test_cert_list() {
 fn test_fw_check_version() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["fw", "check", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["fw", "check", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "fw check failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1813,7 +1749,7 @@ fn test_fw_check_version() {
 fn test_format_yaml() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["--format", "yaml", "info", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["--format", "yaml", "info", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "yaml format failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1825,7 +1761,7 @@ fn test_format_yaml() {
 fn test_format_table() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["--format", "table", "info", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["--format", "table", "info", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "table format failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1838,7 +1774,7 @@ fn test_format_table() {
 fn test_format_csv() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["--format", "csv", "info", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["--format", "csv", "info", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "csv format failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1853,7 +1789,7 @@ fn test_template_create_and_diff() {
 
     // Create template from a small group
     let output = vapx_bin()
-        .args(["template", "create", &test_host(), "-u", &test_user(), "-p", &test_pass(),
+        .args(["template", "create", &test_host(), "-u", &test_user(),
             "-o", tmp.to_str().unwrap(), "--groups", "root.Brand"])
         .output()
         .expect("failed to run vapx");
@@ -1864,7 +1800,7 @@ fn test_template_create_and_diff() {
 
     // Diff template against same camera (should show 0 diffs)
     let output = vapx_bin()
-        .args(["template", "diff", &test_host(), "-u", &test_user(), "-p", &test_pass(),
+        .args(["template", "diff", &test_host(), "-u", &test_user(),
             "-f", tmp.to_str().unwrap()])
         .output()
         .expect("failed to run vapx");
@@ -1882,7 +1818,7 @@ fn test_template_create_and_diff() {
 fn test_rule_list() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["rule", "list", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["rule", "list", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     // Action rule API may not be available on all cameras
@@ -1898,7 +1834,7 @@ fn test_rule_list() {
 fn test_rule_templates() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["rule", "templates", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["rule", "templates", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -1913,7 +1849,7 @@ fn test_rule_templates() {
 fn test_storage_list() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["storage", "list", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["storage", "list", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -1929,7 +1865,7 @@ fn test_storage_list() {
 fn test_storage_params() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["storage", "params", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["storage", "params", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "storage params failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -1944,7 +1880,7 @@ fn test_storage_params() {
 fn test_temp_json() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["temp", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["temp", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -1964,7 +1900,7 @@ fn test_temp_json() {
 fn test_temp_plain() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["temp", &test_host(), "-u", &test_user(), "-p", &test_pass(), "--plain"])
+        .args(["temp", &test_host(), "-u", &test_user(), "--plain"])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -1981,7 +1917,7 @@ fn test_temp_plain() {
 fn test_daynight_json() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["daynight", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["daynight", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "daynight failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -2000,7 +1936,7 @@ fn test_daynight_json() {
 fn test_imaging_json() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["imaging", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["imaging", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     assert!(output.status.success(), "imaging failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -2019,7 +1955,7 @@ fn test_imaging_json() {
 fn test_light_json() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["light", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["light", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2037,7 +1973,7 @@ fn test_light_json() {
 fn test_vmd_json() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["vmd", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["vmd", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2055,7 +1991,7 @@ fn test_vmd_json() {
 fn test_audio_json() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["audio", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["audio", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2077,7 +2013,7 @@ fn test_audio_json() {
 fn test_streamstatus_json() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["streamstatus", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["streamstatus", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2108,7 +2044,7 @@ fn test_streamstatus_json() {
 fn test_selftest() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["selftest", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["selftest", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2135,7 +2071,7 @@ fn test_selftest() {
 fn test_mqtt_status() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["mqtt", "status", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["mqtt", "status", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2148,7 +2084,7 @@ fn test_mqtt_status() {
 fn test_mqtt_events() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["mqtt", "events", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["mqtt", "events", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2160,7 +2096,7 @@ fn test_mqtt_enable_disable() {
     if skip_if_no_camera() { return; }
     // Enable
     let output = vapx_bin()
-        .args(["mqtt", "enable", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["mqtt", "enable", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2170,7 +2106,7 @@ fn test_mqtt_enable_disable() {
 
     // Verify active
     let output = vapx_bin()
-        .args(["mqtt", "status", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["mqtt", "status", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2179,7 +2115,7 @@ fn test_mqtt_enable_disable() {
 
     // Disable
     let output = vapx_bin()
-        .args(["mqtt", "disable", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["mqtt", "disable", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2192,7 +2128,7 @@ fn test_mqtt_enable_disable() {
 fn test_zipstream_status() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["zipstream", "status", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["zipstream", "status", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2205,7 +2141,7 @@ fn test_zipstream_status() {
 fn test_zipstream_status_plain() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["zipstream", "status", &test_host(), "-u", &test_user(), "-p", &test_pass(), "--plain"])
+        .args(["zipstream", "status", &test_host(), "-u", &test_user(), "--plain"])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2220,7 +2156,7 @@ fn test_zipstream_status_plain() {
 fn test_viewarea_list() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["viewarea", "list", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["viewarea", "list", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2235,7 +2171,7 @@ fn test_viewarea_list() {
 fn test_signedvideo_status() {
     if skip_if_no_camera() { return; }
     let output = vapx_bin()
-        .args(["signedvideo", "status", &test_host(), "-u", &test_user(), "-p", &test_pass()])
+        .args(["signedvideo", "status", &test_host(), "-u", &test_user()])
         .output()
         .expect("failed to run vapx");
     let stdout = String::from_utf8_lossy(&output.stdout);

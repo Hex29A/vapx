@@ -26,7 +26,7 @@ pub struct ParamListCmd {
     pub host: String,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -51,7 +51,7 @@ pub struct ParamGetCmd {
     pub param: String,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -70,7 +70,7 @@ pub struct ParamSetCmd {
     pub assignments: Vec<String>,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,

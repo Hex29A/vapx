@@ -10,11 +10,11 @@ fn action_request(client: &VapixClient, body: &serde_json::Value) -> anyhow::Res
             let msg = format!("{}", e);
             if msg.contains("404") {
                 debug!("Action rule API returned 404");
-                anyhow::bail!(
-                    "Action rule API not available on this camera. \
-                     The action/event API on this firmware uses SOAP (/vapix/services) \
-                     which is only supported for 'rule list'. Use 'vapx discover' to check supported APIs."
+                Err(crate::error::VapxError::not_implemented(
+                    "This firmware manages action rules over SOAP (/vapix/services), and vapx only implements 'rule list' for it.",
                 )
+                .hint("the camera can do this, vapx cannot yet: use the camera's web interface, or a camera on AXIS OS 10.x or later with the JSON action rule API")
+                .into())
             } else {
                 Err(e)
             }

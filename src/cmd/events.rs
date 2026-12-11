@@ -14,7 +14,7 @@ pub struct EventsCmd {
     pub user: Option<String>,
 
     /// Password
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
 
     /// Skip TLS certificate verification

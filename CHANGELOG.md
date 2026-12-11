@@ -1,5 +1,49 @@
 # Changelog
 
+## v0.38.0
+
+Passwords in one protected place, a CLI that is safe to script, and errors a program can read (#119). **This release has breaking changes and no compatibility aliases.** Read the migration section first.
+
+### Breaking changes
+- **`cameras.yaml` no longer holds passwords.** `pass:` and `${VAR}` in the file are an error (`MIGRATION_REQUIRED`, naming the cameras but never the values). Passwords live in `secrets.yaml` next to the config (mode 0600). Run `vapx config migrate-secrets`.
+- **`-p` / `--pass` is removed**, and so is `-p` on every subcommand. A password is never a flag value. Use `--password-stdin`, `--password-file <file>` or `VAPX_PASS`.
+- **No more env files or wrapper scripts.** The `${VAR}` substitution, the `env` file and `enroll --pass-env`, `--env-file` and `--pass-inline` are gone.
+- **`vapx config add --name N --host H` is now `vapx add H --name N`** (`config add` stays as the same command).
+- **`user`, `ssh users` and `pass`: `--pwd <value>` is removed.** Use `--pwd-env`, `--pwd-file` or the new `--pwd-stdin`.
+- **The camera is always the first positional argument after the verb**: `acap unsigned <camera> <on|off|status>`, `disk encrypt <camera> <on|off|status>`, `o3c mode <camera> <mode>`. `vapx batch <group> <command>` puts the camera in the same place.
+- **Default output is a table on a terminal and JSON otherwise** (it was always JSON). `--format` overrides.
+- **Removals need `--yes`**: `acap remove`, `cert remove`, `overlay remove`, `rule remove` and `clip delete` now ask for confirmation (a terminal) or fail with `USAGE` (no terminal) unless `--yes` is given.
+- **Exit codes:** 2 for usage errors, 3 for a failed login, 4 for unsupported, 5 for an unreachable camera, 1 otherwise. Errors on a non-terminal are a JSON object on stderr.
+- `vapx mcp` reads `secrets.yaml` instead of the environment, and returns error codes and hints in tool errors. A container that used `--env-file` must mount the config directory (with `secrets.yaml`) instead.
+
+### Migration
+| Before | Now |
+|---|---|
+| `vapx info 192.0.2.10 -u root -p pass` | `printf '%s\n' pass \| vapx info 192.0.2.10 -u root --password-stdin`, or `VAPX_PASS=pass vapx info 192.0.2.10 -u root`, or store it with `vapx add 192.0.2.10` and use the name |
+| `pass: "${CAM1_PASS}"` in `cameras.yaml` | `vapx config migrate-secrets` (dry run), then `vapx config migrate-secrets --yes` (`--env-file <file>` if the variables are in a file) |
+| `vapx config add --name cam1 --host 192.0.2.10` | `vapx add 192.0.2.10 --name cam1` |
+| `vapx enroll 192.0.2.10 --pass-env X --env-file f` | `vapx enroll 192.0.2.10` (password goes to `secrets.yaml`) |
+| `vapx user add cam1 --pwd secret ...` | `--pwd-env VAR`, `--pwd-file file` or `--pwd-stdin` |
+| `vapx acap unsigned on cam1` | `vapx acap unsigned cam1 on` |
+| `vapx disk encrypt on cam1` | `vapx disk encrypt cam1 on` |
+| `vapx o3c mode oneclick cam1` | `vapx o3c mode cam1 oneclick` |
+| `vapx rule remove cam1 --id 3` | `vapx rule remove cam1 --id 3 --yes` |
+| `docker run --env-file env ... vapx-mcp` | `docker run -v "$CONFIG_DIR":/config:ro ... vapx-mcp` (the directory holds `cameras.yaml` and `secrets.yaml`) |
+
+Scripts that must not wait for input: set `VAPX_NO_INPUT=1`.
+
+### Added
+- **`secrets.yaml`**: one file for all passwords, mode 0600 (vapx refuses a more open file), written atomically with a private backup. Optional keyring backend (`secrets: keyring`, build with `--features keyring`).
+- **`vapx config migrate-secrets`** (dry run by default, `--yes` applies), **`set-secret`**, **`get-secret`**, **`remove-secret`**, and **`config check`**, which verifies that config and secrets agree and that permissions are right. `config rename` moves the secret with the camera, and `config remove` deletes it.
+- **`vapx add <host>`**: connects, shows model and firmware, suggests a name (model and serial) and a group, and writes the entry and the password together. A factory-default camera is pointed to `vapx enroll`. `--group`, `--name`, `--dry-run`, `--no-verify`. **`--save <name>`** on any command with a camera given by address does the same afterwards.
+- **No prompt unless it is safe:** vapx only prompts when stdin and stdout are terminals; `--no-input` and `VAPX_NO_INPUT=1` switch prompts off. It never hangs: a missing password is `MISSING_PASSWORD` at once.
+- **Stable error codes** (`USAGE`, `UNKNOWN_CAMERA`, `MISSING_PASSWORD`, `AUTH_FAILED`, `NOT_SUPPORTED` with a `reason` of `camera` or `vapx`, `UNREACHABLE`, ...), each with a message and a hint, as JSON on a non-terminal and text on a terminal. stdout carries data, stderr carries messages.
+- **A mistyped camera** is `UNKNOWN_CAMERA` with the closest configured name and a pointer to `vapx add`; vapx no longer asks for a password for it.
+- **One grammar** and help that teaches it: `vapx <area> <verb> <camera> [flags]`; every `--help` ends with `EXAMPLES` and never runs anything; a wrong verb or flag suggests the right one (`rule show` suggests `rule info <camera> --id N`).
+- **Global `--dry-run`**: reads go out, the first request that would change the camera is reported (secrets hidden) and not sent. `batch --dry-run` does it on every camera.
+- **MCP:** the server reads `secrets.yaml` and the config again on every call, so a camera added while it runs works at once; tool errors carry the code and the hint.
+- README: sections on secrets, dry run, and agents and automation (`VAPX_NO_INPUT`, exit codes, error codes).
+
 ## v0.37.2
 
 Release-only update. The release jobs for v0.37.0 and v0.37.1 were cancelled by the CI provider (no macOS runner available) before binaries were published, so neither has a release. 0.37.2 carries the same code and is the first release with `vapx aoa`.

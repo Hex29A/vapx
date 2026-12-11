@@ -14,7 +14,7 @@ use std::path::Path;
 
 use anyhow::{bail, Context};
 
-use crate::config::cameras::parse_config_str;
+use crate::config::cameras::parse_config_lenient as parse_config_str;
 
 /// A camera entry to be written into cameras.yaml.
 pub struct NewCamera {
@@ -250,6 +250,93 @@ pub fn add_to_group(path: &Path, group: &str, camera: &str) -> anyhow::Result<()
     }
 
     write_atomic(path, &updated)
+}
+
+/// Put a camera in a group, creating the group if it does not exist yet. `vapx add --group`
+/// uses this: naming a new group while adding a camera is the one deliberate way to make one.
+/// Same guarantees as [`add_to_group`]: re-parsed before it replaces the original, atomic.
+pub fn add_to_group_creating(path: &Path, group: &str, camera: &str) -> anyhow::Result<()> {
+    validate_group_name(group)?;
+    let original = fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))?;
+    let config = parse_config_str(&original)?;
+    if config.groups.contains_key(group) {
+        return add_to_group(path, group, camera);
+    }
+    let updated = insert_new_group(&original, group, camera);
+    let parsed = parse_config_str(&updated).with_context(|| "Refusing to write: the edited config would not parse")?;
+    if !parsed.groups.get(group).is_some_and(|m| m.iter().any(|x| x == camera)) {
+        bail!("Refusing to write: '{}' did not end up in the new group '{}'", camera, group);
+    }
+    for g in config.groups.keys() {
+        if !parsed.groups.contains_key(g) {
+            bail!("Refusing to write: group '{}' would be lost by this edit", g);
+        }
+    }
+    write_atomic(path, &updated)
+}
+
+fn validate_group_name(group: &str) -> anyhow::Result<()> {
+    if group.is_empty() || !group.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) {
+        bail!("Group name '{}' must be letters, digits, '-', '_' or '.'", group);
+    }
+    Ok(())
+}
+
+/// The text of a config with a new group added under `groups:` (which is created when missing).
+fn insert_new_group(content: &str, group: &str, camera: &str) -> String {
+    let lines: Vec<&str> = content.lines().collect();
+    let entry = format!("  {}:\n    - {}\n", group, camera);
+    let key = lines.iter().position(|l| l.trim_end() == "groups:" || l.trim_end() == "groups: {}");
+    let mut out = String::new();
+    match key {
+        Some(i) => {
+            // The end of the block: the last line that is still indented (or blank between).
+            let mut end = i;
+            for (j, line) in lines.iter().enumerate().skip(i + 1) {
+                if line.trim().is_empty() {
+                    continue;
+                }
+                if !line.starts_with(' ') && !line.starts_with('\t') {
+                    break;
+                }
+                end = j;
+            }
+            for (j, line) in lines.iter().enumerate() {
+                if j == i && line.trim_end() == "groups: {}" {
+                    out.push_str("groups:\n");
+                } else {
+                    out.push_str(line);
+                    out.push('\n');
+                }
+                if j == end {
+                    out.push_str(&entry);
+                }
+            }
+        }
+        None => {
+            out.push_str(content);
+            if !content.is_empty() && !content.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str("\ngroups:\n");
+            out.push_str(&entry);
+        }
+    }
+    out
+}
+
+/// The config text without its `pass:` lines, for `vapx config migrate-secrets`. Comments stay.
+pub fn strip_passwords(content: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    for line in content.lines() {
+        let t = line.trim_start();
+        let is_pass = t.strip_prefix("pass").is_some_and(|r| r.trim_start().starts_with(':'));
+        if !is_pass {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
 }
 
 /// Append a member line at the end of a group's list.
@@ -673,7 +760,7 @@ fn rename_in_text(content: &str, old: &str, new: &str) -> String {
 
 /// Write `content` to `path` atomically: temp file in the same directory,
 /// permissions tightened, then renamed over the target.
-fn write_atomic(path: &Path, content: &str) -> anyhow::Result<()> {
+pub fn write_atomic(path: &Path, content: &str) -> anyhow::Result<()> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     let tmp = dir.join(format!(
         ".{}.vapx-tmp",
@@ -1406,5 +1493,46 @@ groups:
         assert!(!after.cameras.contains_key("tillfallig"));
         assert_eq!(after.cameras.len(), 3, "the original cameras are all still there");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_new_group_is_created_under_an_empty_groups_key() {
+        let out = insert_new_group("cameras:\n  a:\n    host: 192.0.2.1\n\ngroups: {}\n  # site-a:\n", "lab", "a");
+        let p = parse_config_str(&out).unwrap();
+        assert_eq!(p.groups["lab"], vec!["a".to_string()]);
+    }
+
+    #[test]
+    fn a_new_group_is_appended_to_an_existing_groups_block() {
+        let src = "cameras:\n  a:\n    host: 192.0.2.1\n  b:\n    host: 192.0.2.2\ngroups:\n  all:\n    - a\n    - b\n";
+        let out = insert_new_group(src, "lab", "b");
+        let p = parse_config_str(&out).unwrap();
+        assert_eq!(p.groups["all"], vec!["a".to_string(), "b".to_string()]);
+        assert_eq!(p.groups["lab"], vec!["b".to_string()]);
+    }
+
+    #[test]
+    fn a_new_group_creates_the_groups_key_when_there_is_none() {
+        let out = insert_new_group("cameras:\n  a:\n    host: 192.0.2.1\n", "lab", "a");
+        let p = parse_config_str(&out).unwrap();
+        assert_eq!(p.groups["lab"], vec!["a".to_string()]);
+    }
+
+    #[test]
+    fn group_names_are_checked() {
+        assert!(validate_group_name("site-a_1").is_ok());
+        assert!(validate_group_name("").is_err());
+        assert!(validate_group_name("a b").is_err());
+        assert!(validate_group_name("a:b").is_err());
+    }
+
+    #[test]
+    fn strip_passwords_drops_only_the_pass_lines() {
+        let src = "cameras:\n  a:\n    host: 192.0.2.1\n    pass: \"x\"\n    user: root\n    # pass: kept comment\n  b:\n    host: 192.0.2.2\n    pass : y\n";
+        let out = strip_passwords(src);
+        assert!(!out.contains("pass: \"x\"") && !out.contains("pass : y"), "{out}");
+        assert!(out.contains("# pass: kept comment") && out.contains("user: root") && out.contains("host: 192.0.2.2"));
+        let p = parse_config_str(&out).unwrap();
+        assert!(p.cameras["a"].pass.is_none() && p.cameras["b"].pass.is_none());
     }
 }

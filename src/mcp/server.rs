@@ -71,7 +71,7 @@ pub fn run_tool(registry: &Registry, name: &str, args: Args) -> Vec<ContentBlock
     };
     match result {
         Ok(out) => out.into_iter().map(to_block).collect(),
-        Err(e) => vec![ContentBlock::text(format!("Error: {}", e))],
+        Err(e) => vec![ContentBlock::text(format!("Error: {}", crate::error::classify(&e).to_tool_text()))],
     }
 }
 

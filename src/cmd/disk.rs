@@ -107,12 +107,12 @@ pub enum DiskCommands {
     /// Turn disk encryption on or off (erases every recording; the camera formats the card).
     /// Without --yes it only shows what would be erased
     Encrypt {
+        #[command(flatten)]
+        cam: CameraArgs,
+
         /// on or off
         #[arg(value_enum)]
         mode: Switch,
-
-        #[command(flatten)]
-        cam: CameraArgs,
 
         #[arg(long, default_value = DEFAULT_DISK)]
         disk: String,

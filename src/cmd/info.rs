@@ -15,7 +15,7 @@ pub struct InfoCmd {
     pub user: Option<String>,
 
     /// Password (overrides cameras.yaml)
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
 
     /// Skip TLS certificate verification

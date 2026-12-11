@@ -168,89 +168,77 @@ fn pwd_file(s: &Setup, pwd: &str) -> PathBuf {
     path
 }
 
-/// The `${NAME}` that cameras.yaml refers to for the password, if any.
-fn pass_reference(config: &Path) -> Option<String> {
-    let yaml = std::fs::read_to_string(config).unwrap();
-    let start = yaml.find("pass: \"${")? + "pass: \"${".len();
-    Some(yaml[start..start + yaml[start..].find('}')?].to_string())
-}
-
 const CHOSEN: &str = "Chosen-Password-123";
 
+/// The secrets file next to the config, parsed as `name: password` lines.
+fn secrets_of(s: &Setup) -> Vec<(String, String)> {
+    let text = std::fs::read_to_string(s.dir.join("secrets.yaml")).unwrap_or_default();
+    text.lines()
+        .filter(|l| !l.trim_start().starts_with('#') && l.contains(": "))
+        .map(|l| {
+            let (k, v) = l.split_once(": ").unwrap();
+            (k.trim().to_string(), v.trim().trim_matches('\'').trim_matches('"').to_string())
+        })
+        .collect()
+}
+
 #[test]
-fn an_existing_env_file_gets_the_password_and_the_config_a_reference() {
-    let s = setup("env-default", true);
-    let env = s.dir.join("env");
-    std::fs::write(&env, "VAPX_PASS_OTHER=x\n").unwrap();
+fn the_password_goes_to_a_private_secrets_file_and_never_into_the_config() {
+    let s = setup("secrets-file", true);
     let pwd = pwd_file(&s, CHOSEN);
     let out = enroll(&s, camera(true), &["--pwd-file", pwd.to_str().unwrap()]);
     assert!(out.status.success(), "{}", text(&out));
-    assert!(!std::fs::read_to_string(&s.config).unwrap().contains(CHOSEN), "no clear text in cameras.yaml");
-    let var = pass_reference(&s.config).expect("cameras.yaml must refer to an env variable");
-    assert!(var.starts_with("VAPX_PASS_"), "{var}");
-    assert_eq!(std::fs::read_to_string(&env).unwrap(), format!("VAPX_PASS_OTHER=x\n{var}={CHOSEN}\n"));
-    assert_eq!(mode(&env), 0o600);
+    let yaml = std::fs::read_to_string(&s.config).unwrap();
+    assert!(!yaml.contains(CHOSEN) && !yaml.contains("pass:") && !yaml.contains("${"), "no password in cameras.yaml:\n{yaml}");
+    let entries = secrets_of(&s);
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0].1, CHOSEN);
+    assert!(yaml.contains(&entries[0].0), "the secret is keyed by the camera name in the config");
+    assert_eq!(mode(&s.dir.join("secrets.yaml")), 0o600);
     assert!(!text(&out).contains(CHOSEN), "{}", text(&out));
     let _ = std::fs::remove_dir_all(&s.dir);
 }
 
 #[test]
-fn pass_env_creates_a_private_env_file() {
-    let s = setup("env-named", true);
-    let env = s.dir.join("env");
+fn an_existing_secrets_file_keeps_its_other_entries() {
+    let s = setup("secrets-existing", true);
+    let sf = s.dir.join("secrets.yaml");
+    std::fs::write(&sf, "other: keep-me\n").unwrap();
+    std::fs::set_permissions(&sf, std::fs::Permissions::from_mode(0o600)).unwrap();
     let pwd = pwd_file(&s, CHOSEN);
-    let out = enroll(&s, camera(true), &["--pwd-file", pwd.to_str().unwrap(), "--pass-env", "VAPX_PASS_LAB"]);
+    let out = enroll(&s, camera(true), &["--pwd-file", pwd.to_str().unwrap()]);
     assert!(out.status.success(), "{}", text(&out));
-    assert_eq!(pass_reference(&s.config).as_deref(), Some("VAPX_PASS_LAB"));
-    assert_eq!(std::fs::read_to_string(&env).unwrap(), format!("VAPX_PASS_LAB={CHOSEN}\n"));
-    assert_eq!(mode(&env), 0o600);
+    let entries = secrets_of(&s);
+    assert!(entries.iter().any(|(k, v)| k == "other" && v == "keep-me"), "{entries:?}");
+    assert!(entries.iter().any(|(_, v)| v == CHOSEN), "{entries:?}");
+    assert!(s.dir.join("secrets.yaml.bak").exists(), "the previous file is kept as a backup");
     let _ = std::fs::remove_dir_all(&s.dir);
 }
 
 #[test]
-fn a_taken_pass_env_name_stops_before_the_camera_is_touched() {
-    let s = setup("env-taken", true);
-    let env = s.dir.join("env");
-    std::fs::write(&env, "VAPX_PASS_LAB=old\n").unwrap();
-    let out = enroll(&s, camera(true), &["--pass-env", "VAPX_PASS_LAB"]);
+fn a_secrets_file_others_can_read_stops_before_the_camera_is_touched() {
+    let s = setup("secrets-open", true);
+    let sf = s.dir.join("secrets.yaml");
+    std::fs::write(&sf, "other: x\n").unwrap();
+    std::fs::set_permissions(&sf, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let out = enroll(&s, camera(true), &[]);
     assert!(!out.status.success(), "{}", text(&out));
-    assert!(text(&out).contains("already defined"), "{}", text(&out));
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out).contains("SECRETS_PERMISSIONS") && text(&out).contains("chmod 600"), "{}", text(&out));
     assert!(!s.config.exists());
     assert!(!s.dir.join("xdg").exists(), "no account was created, so nothing needs recovering");
-    assert_eq!(std::fs::read_to_string(&env).unwrap(), "VAPX_PASS_LAB=old\n");
     let _ = std::fs::remove_dir_all(&s.dir);
 }
 
 #[test]
-fn a_password_the_env_file_cannot_hold_stops_before_the_camera_is_touched() {
-    let s = setup("env-unsafe", true);
-    std::fs::write(s.dir.join("env"), "").unwrap();
-    let pwd = pwd_file(&s, "Chosen$Password 123");
-    let out = enroll(&s, camera(true), &["--pwd-file", pwd.to_str().unwrap()]);
-    assert!(!out.status.success(), "{}", text(&out));
-    assert!(text(&out).contains("--pass-inline"), "{}", text(&out));
-    assert!(!s.config.exists());
-    let _ = std::fs::remove_dir_all(&s.dir);
-}
-
-#[test]
-fn without_an_env_file_or_with_pass_inline_the_password_stays_in_the_config() {
-    for (tag, with_env, extra) in [("inline-noenv", false, None), ("inline-flag", true, Some("--pass-inline"))] {
-        let s = setup(tag, true);
-        let env = s.dir.join("env");
-        if with_env {
-            std::fs::write(&env, "VAPX_PASS_OTHER=x\n").unwrap();
-        }
-        let pwd = pwd_file(&s, CHOSEN);
-        let mut args = vec!["--pwd-file", pwd.to_str().unwrap()];
-        args.extend(extra);
+fn the_old_ways_to_keep_the_password_are_gone() {
+    for flag in [["--pass-inline", ""], ["--pass-env", "VAPX_PASS_LAB"], ["--env-file", "x"]] {
+        let s = setup("old-flags", true);
+        let args: Vec<&str> = flag.iter().copied().filter(|a| !a.is_empty()).collect();
         let out = enroll(&s, camera(true), &args);
-        assert!(out.status.success(), "{}", text(&out));
-        assert!(std::fs::read_to_string(&s.config).unwrap().contains(CHOSEN), "{tag}");
-        assert_eq!(env.exists(), with_env, "{tag}");
-        if with_env {
-            assert_eq!(std::fs::read_to_string(&env).unwrap(), "VAPX_PASS_OTHER=x\n");
-        }
+        assert_eq!(out.status.code(), Some(2), "{flag:?}: {}", text(&out));
+        assert!(text(&out).contains("USAGE"), "{}", text(&out));
+        assert!(!s.config.exists());
         let _ = std::fs::remove_dir_all(&s.dir);
     }
 }

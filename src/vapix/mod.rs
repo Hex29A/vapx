@@ -1,6 +1,7 @@
 pub mod analyticsmetadata;
 pub mod aoa;
 pub mod applications;
+pub mod dryrun;
 pub mod audio;
 pub mod audio_clip;
 pub mod auth;

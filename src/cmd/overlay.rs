@@ -84,6 +84,10 @@ pub enum OverlayCommands {
         /// Overlay identity to remove
         #[arg(short, long)]
         id: u32,
+
+        /// Confirm the removal
+        #[arg(short, long)]
+        yes: bool,
     },
     /// Show overlay capabilities
     Capabilities {
@@ -128,7 +132,8 @@ impl OverlayCmd {
                 )?;
                 format::ok_msg(&format!("Overlay {} updated", id));
             }
-            OverlayCommands::Remove { cam, id } => {
+            OverlayCommands::Remove { cam, id, yes } => {
+                crate::cmd::confirm::confirm(&format!("Removing overlay {id} from {}", cam.host), yes)?;
                 let client = make_client(&cam)?;
                 overlay::remove(&client, id)?;
                 format::ok_msg(&format!("Overlay {} removed", id));

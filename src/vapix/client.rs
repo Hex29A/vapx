@@ -248,6 +248,7 @@ impl VapixClient {
     /// was sent). A timeout or a 5xx answer is reported, not repeated, since
     /// the camera may already have acted on the request.
     pub fn post_json(&self, path: &str, body: &Value) -> anyhow::Result<Value> {
+        crate::vapix::dryrun::guard_json(path, body)?;
         let url = format!("{}{}", self.base_url, path);
         let body_bytes = serde_json::to_vec(body)?;
 
@@ -266,6 +267,7 @@ impl VapixClient {
     /// that is rebooting closes the connection before it replies. A failure to
     /// connect at all is still an error, since nothing was sent.
     pub fn post_json_once(&self, path: &str, body: &Value) -> anyhow::Result<Sent> {
+        crate::vapix::dryrun::guard_json(path, body)?;
         let url = format!("{}{}", self.base_url, path);
         let body_bytes = serde_json::to_vec(body)?;
 
@@ -300,6 +302,7 @@ impl VapixClient {
     /// `{"status":"error","error":{"code":...,"message":...}}`, sometimes with
     /// an empty body. The body is never logged: it can carry a password.
     pub fn rest_json(&self, method: &str, path: &str, body: Option<&Value>) -> anyhow::Result<Value> {
+        crate::vapix::dryrun::guard_rest(method, path, body)?;
         let url = format!("{}{}", self.base_url, path);
         let body_bytes = body.map(serde_json::to_vec).transpose()?;
 
@@ -341,6 +344,7 @@ impl VapixClient {
         path: &str,
         params: &[(&str, &str)],
     ) -> anyhow::Result<reqwest::blocking::Response> {
+        crate::vapix::dryrun::guard_get(path, params)?;
         let mut url = format!("{}{}", self.base_url, path);
         if !params.is_empty() {
             let query: Vec<String> = params.iter().map(|(k, v)| format!("{}={}", k, encode_value(v))).collect();
@@ -421,6 +425,7 @@ impl VapixClient {
     /// that must not be repeated (`restart.cgi`). Like `post_json_once`, a
     /// connection that ends before the camera replies is `Sent::Dropped`.
     pub fn get_text_once(&self, path: &str) -> anyhow::Result<Sent> {
+        crate::vapix::dryrun::guard_get(path, &[])?;
         let url = format!("{}{}", self.base_url, path);
         debug!("GET (no retry) {}", path);
         let result = request_with_auth(
@@ -466,6 +471,7 @@ impl VapixClient {
         path: &str,
         params: &[(&str, &str)],
     ) -> anyhow::Result<String> {
+        crate::vapix::dryrun::guard_form(path, params)?;
         let url = format!("{}{}", self.base_url, path);
         let body: String = params
             .iter()
@@ -547,6 +553,7 @@ impl VapixClient {
         json_body: &Value,
         firmware_data: &[u8],
     ) -> anyhow::Result<Value> {
+        crate::vapix::dryrun::guard_upload(path, &[])?;
         let url = format!("{}{}", self.base_url, path);
         let boundary = gen_boundary();
 
@@ -598,6 +605,7 @@ impl VapixClient {
         firmware_data: &[u8],
         progress: &indicatif::ProgressBar,
     ) -> anyhow::Result<Value> {
+        crate::vapix::dryrun::guard_upload(path, &[])?;
         let url = format!("{}{}", self.base_url, path);
         let boundary = gen_boundary();
 
@@ -674,6 +682,7 @@ impl VapixClient {
         filename: &str,
         field_name: &str,
     ) -> anyhow::Result<String> {
+        crate::vapix::dryrun::guard_upload(path, params)?;
         let mut url = format!("{}{}", self.base_url, path);
         if !params.is_empty() {
             let query: Vec<String> = params

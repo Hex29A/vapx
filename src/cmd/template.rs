@@ -24,7 +24,7 @@ pub enum TemplateCommands {
         #[arg(short, long, env = "VAPX_USER")]
         user: Option<String>,
 
-        #[arg(short, long, env = "VAPX_PASS")]
+        #[arg(short, long, hide = true)]
         pass: Option<String>,
 
         #[arg(short = 'k', long)]
@@ -53,7 +53,7 @@ pub enum TemplateCommands {
         #[arg(short, long, env = "VAPX_USER")]
         user: Option<String>,
 
-        #[arg(short, long, env = "VAPX_PASS")]
+        #[arg(short, long, hide = true)]
         pass: Option<String>,
 
         #[arg(short = 'k', long)]
@@ -82,7 +82,7 @@ pub enum TemplateCommands {
         #[arg(short, long, env = "VAPX_USER")]
         user: Option<String>,
 
-        #[arg(short, long, env = "VAPX_PASS")]
+        #[arg(short, long, hide = true)]
         pass: Option<String>,
 
         #[arg(short = 'k', long)]

@@ -34,6 +34,10 @@ pub enum RuleCommands {
         /// Rule ID to remove
         #[arg(long)]
         id: String,
+
+        /// Confirm the removal
+        #[arg(short, long)]
+        yes: bool,
     },
     /// Enable a rule
     Enable {
@@ -82,7 +86,8 @@ impl RuleCmd {
                 let data = resp.get("data").unwrap_or(&resp);
                 format::output(data, cam.plain);
             }
-            RuleCommands::Remove { cam, id } => {
+            RuleCommands::Remove { cam, id, yes } => {
+                crate::cmd::confirm::confirm(&format!("Removing rule {id} from {}", cam.host), yes)?;
                 let (creds, host) = resolve_cam(&cam)?;
                 let client = crate::cmd::make_client(&host, creds, cam.timeout);
                 rules::remove_rule(&client, &id)?;

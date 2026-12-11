@@ -55,7 +55,7 @@ pub struct UserListCmd {
     pub host: String,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -107,7 +107,7 @@ pub struct UserAddCmd {
     pub strict_pwd: bool,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -129,7 +129,7 @@ pub struct UserUpdateCmd {
     pub pwd: PwdArgs,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -158,7 +158,7 @@ pub struct UserRemoveCmd {
     pub dry_run: bool,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,

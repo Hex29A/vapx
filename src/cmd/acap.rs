@@ -97,11 +97,11 @@ pub enum AcapCommands {
     },
     /// Whether the camera installs unsigned applications (AllowUnsigned, AXIS OS 11.2 and later)
     Unsigned {
+        #[command(flatten)]
+        cam: CameraArgs,
         /// status, on or off
         #[arg(value_enum)]
         mode: UnsignedArg,
-        #[command(flatten)]
-        cam: CameraArgs,
         /// Needed to allow unsigned apps
         #[arg(short, long)]
         yes: bool,
@@ -112,7 +112,7 @@ pub enum AcapCommands {
         host: String,
         #[arg(short, long, env = "VAPX_USER")]
         user: Option<String>,
-        #[arg(short, long, env = "VAPX_PASS")]
+        #[arg(short, long, hide = true)]
         pass: Option<String>,
         #[arg(short = 'k', long)]
         insecure: bool,
@@ -132,7 +132,7 @@ pub enum AcapCommands {
         package: String,
         #[arg(short, long, env = "VAPX_USER")]
         user: Option<String>,
-        #[arg(short, long, env = "VAPX_PASS")]
+        #[arg(short, long, hide = true)]
         pass: Option<String>,
         #[arg(short = 'k', long)]
         insecure: bool,
@@ -150,7 +150,7 @@ pub enum AcapCommands {
         package: String,
         #[arg(short, long, env = "VAPX_USER")]
         user: Option<String>,
-        #[arg(short, long, env = "VAPX_PASS")]
+        #[arg(short, long, hide = true)]
         pass: Option<String>,
         #[arg(short = 'k', long)]
         insecure: bool,
@@ -168,7 +168,7 @@ pub enum AcapCommands {
         package: String,
         #[arg(short, long, env = "VAPX_USER")]
         user: Option<String>,
-        #[arg(short, long, env = "VAPX_PASS")]
+        #[arg(short, long, hide = true)]
         pass: Option<String>,
         #[arg(short = 'k', long)]
         insecure: bool,
@@ -186,7 +186,7 @@ pub enum AcapCommands {
         package: String,
         #[arg(short, long, env = "VAPX_USER")]
         user: Option<String>,
-        #[arg(short, long, env = "VAPX_PASS")]
+        #[arg(short, long, hide = true)]
         pass: Option<String>,
         #[arg(short = 'k', long)]
         insecure: bool,
@@ -195,6 +195,9 @@ pub enum AcapCommands {
         /// Request timeout in seconds
         #[arg(long)]
         timeout: Option<u64>,
+        /// Confirm the removal (the application and its data are deleted)
+        #[arg(short, long)]
+        yes: bool,
     },
 }
 
@@ -326,7 +329,9 @@ impl AcapCmd {
                 insecure,
                 port,
                 timeout,
+                yes,
             } => {
+                crate::cmd::confirm::confirm(&format!("Removing application {package} from {host} deletes it and its data"), yes)?;
                 let (creds, resolved_host) =
                     resolve(&host, user.as_deref(), pass.as_deref(), port, insecure)?;
                 let t = timeout.unwrap_or(creds.timeout);

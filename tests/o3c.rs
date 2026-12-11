@@ -85,7 +85,15 @@ fn config(tag: &str, port: u16) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("vapx-o3c-{}-{}", std::process::id(), tag));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("cameras.yaml");
-    std::fs::write(&path, format!("cameras:\n  cam1:\n    host: 127.0.0.1\n    port: {port}\n    user: root\n    pass: pass\n")).unwrap();
+    std::fs::write(&path, format!("cameras:\n  cam1:\n    host: 127.0.0.1\n    port: {port}\n    user: root\n")).unwrap();
+    // The password lives in the secrets file next to the config, private from the start.
+    let secrets = dir.join("secrets.yaml");
+    std::fs::write(&secrets, "cam1: pass\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&secrets, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
     path
 }
 
@@ -109,7 +117,7 @@ fn run(tag: &str, routes: Vec<Route>, args: &[&str]) -> Run {
         .arg("--config")
         .arg(&cfg)
         .args(args)
-        .arg("cam1")
+        .args(if args.contains(&"cam1") { &[][..] } else { &["cam1"][..] })
         .output()
         .unwrap();
     let reqs = log.lock().unwrap().clone();
@@ -152,7 +160,7 @@ fn status_shows_mode_and_whether_the_camera_is_assigned() {
 #[test]
 fn mode_sets_the_enabled_parameter_and_reads_it_back() {
     let (before, after) = (group("no", DISPATCHER), group("oneclick", DISPATCHER));
-    let r = run("mode", vec![route("/axis-cgi/param.cgi", &[&before, "OK", &after])], &["o3c", "mode", "oneclick"]);
+    let r = run("mode", vec![route("/axis-cgi/param.cgi", &[&before, "OK", &after])], &["o3c", "mode", "cam1", "oneclick"]);
     assert!(r.ok, "{}", r.err);
     let v = r.json();
     assert_eq!((v["data"]["before"].as_str(), v["data"]["after"].as_str()), (Some("off"), Some("oneclick")), "{v}");
@@ -162,7 +170,7 @@ fn mode_sets_the_enabled_parameter_and_reads_it_back() {
 #[test]
 fn off_without_yes_changes_nothing() {
     let g = group("yes", SERVICE);
-    let r = run("off", vec![route("/axis-cgi/param.cgi", &[&g])], &["o3c", "mode", "off"]);
+    let r = run("off", vec![route("/axis-cgi/param.cgi", &[&g])], &["o3c", "mode", "cam1", "off"]);
     assert!(r.ok, "{}", r.err);
     assert_eq!(r.json()["data"]["performed"], false);
     assert!(r.reqs.iter().all(|q| !q.contains("action=update")), "{:?}", r.reqs);
@@ -171,7 +179,7 @@ fn off_without_yes_changes_nothing() {
 #[test]
 fn off_with_yes_sets_no() {
     let (before, after) = (group("yes", SERVICE), group("no", SERVICE));
-    let r = run("off-yes", vec![route("/axis-cgi/param.cgi", &[&before, "OK", &after])], &["o3c", "mode", "off", "--yes"]);
+    let r = run("off-yes", vec![route("/axis-cgi/param.cgi", &[&before, "OK", &after])], &["o3c", "mode", "cam1", "off", "--yes"]);
     assert!(r.ok, "{}", r.err);
     assert!(r.reqs.iter().any(|q| q.contains("root.RemoteService.Enabled=no")), "{:?}", r.reqs);
 }

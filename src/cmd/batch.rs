@@ -55,13 +55,38 @@ impl BatchCmd {
         let (command, trailing_format) = split_format(&self.command);
         let fmt = trailing_format.unwrap_or_else(|| format::current_format().to_string());
 
+        // What the children must be told: the config, the profile and the switches given to this
+        // process, and a password given by stdin or file (read here once, handed on in the
+        // environment; children could not all read the same stdin).
+        let mut passthrough: Vec<String> = Vec::new();
+        if let Some(p) = cameras::explicit_config_path() {
+            passthrough.extend(["--config".to_string(), p.display().to_string()]);
+        }
+        if let Some(p) = cameras::active_profile() {
+            passthrough.extend(["--profile".to_string(), p.to_string()]);
+        }
+        if crate::config::credentials::force_https() {
+            passthrough.push("--https".to_string());
+        }
+        if crate::config::input::no_input_flag() {
+            passthrough.push("--no-input".to_string());
+        }
+        if crate::vapix::dryrun::is_on() {
+            passthrough.push("--dry-run".to_string());
+        }
+        let shared_password = crate::config::input::explicit_password()?;
+
         pool.install(|| {
             targets.par_iter().for_each(|camera_name| {
                 pb.set_message(camera_name.clone());
                 let mut cmd = Command::new(&vapx_bin);
-                cmd.args(&command);
+                cmd.args(with_camera(&command, camera_name));
                 cmd.args(["--format", "json"]);
-                cmd.arg(camera_name);
+                cmd.args(&passthrough);
+                if let Some(pw) = &shared_password {
+                    cmd.env("VAPX_PASS", pw);
+                }
+                cmd.stdin(std::process::Stdio::null());
 
                 let result = match cmd.output() {
                     Ok(output) => {
@@ -119,6 +144,30 @@ impl BatchCmd {
 
         Ok(())
     }
+}
+
+/// The command with the camera put where the grammar wants it: right after the verb
+/// (`vapx <area> <verb> <camera> [object] [flags]`), so `disk encrypt on --yes` becomes
+/// `disk encrypt <camera> on --yes`. The verb is found by walking the command tree.
+fn with_camera(command: &[String], camera: &str) -> Vec<String> {
+    use clap::CommandFactory;
+    let root = crate::Cli::command();
+    let mut node = &root;
+    let mut after_verb = None;
+    for (i, tok) in crate::cmd::help::words(&root, command) {
+        match node.find_subcommand(&tok) {
+            Some(sub) => {
+                node = sub;
+                after_verb = Some(i + 1);
+            }
+            None => break,
+        }
+    }
+    let at = after_verb.unwrap_or(command.len());
+    let mut out: Vec<String> = command[..at].to_vec();
+    out.push(camera.to_string());
+    out.extend_from_slice(&command[at..]);
+    out
 }
 
 /// The command without its `--format X` / `--format=X`, and that format if there was one.
@@ -219,5 +268,16 @@ mod tests {
         assert_eq!(rows[0], vec!["a", "true", "K1", "S1", "", ""]);
         assert_eq!(rows[1], vec!["b", "false", "", "", "", "HTTP 401"]);
         assert_eq!(rows[2], vec!["c", "true", "", "", "SD_DISK", ""]);
+    }
+
+    #[test]
+    fn the_camera_goes_right_after_the_verb() {
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(with_camera(&v(&["info"]), "c1"), v(&["info", "c1"]));
+        assert_eq!(with_camera(&v(&["info", "--plain"]), "c1"), v(&["info", "c1", "--plain"]));
+        assert_eq!(with_camera(&v(&["disk", "encrypt", "on", "--yes"]), "c1"), v(&["disk", "encrypt", "c1", "on", "--yes"]));
+        assert_eq!(with_camera(&v(&["ptz", "move", "up"]), "c1"), v(&["ptz", "move", "c1", "up"]));
+        assert_eq!(with_camera(&v(&["--profile", "x", "fw", "status"]), "c1"), v(&["--profile", "x", "fw", "status", "c1"]));
+        assert_eq!(with_camera(&v(&["bogus"]), "c1"), v(&["bogus", "c1"]));
     }
 }
