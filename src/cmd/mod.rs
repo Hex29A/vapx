@@ -1,4 +1,5 @@
 pub mod acap;
+pub mod add;
 pub mod aoa;
 pub mod audio;
 pub mod clip;
@@ -17,6 +18,7 @@ pub mod enroll;
 pub mod events;
 pub mod fw;
 pub mod health;
+pub mod help;
 pub mod hw;
 pub mod imaging;
 pub mod info;
@@ -60,7 +62,7 @@ pub struct CameraArgs {
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
 
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
 
     #[arg(short = 'k', long)]

@@ -64,7 +64,7 @@ fn run(args: &[&str], port: u16, login: &str) -> Output {
     let out = Command::new(env!("CARGO_BIN_EXE_vapx"))
         .args(["--config", config.to_str().unwrap()])
         .args(args)
-        .args(["127.0.0.1", "-u", login, "-p", "pass", "--port", &port.to_string()])
+        .args(["127.0.0.1", "-u", login, "--port", &port.to_string()]).env("VAPX_PASS", "pass")
         .stdin(Stdio::null())
         .output()
         .unwrap();
@@ -176,7 +176,7 @@ fn run_env(args: &[&str], port: u16, env: &[(&str, &str)]) -> Output {
     let out = Command::new(env!("CARGO_BIN_EXE_vapx"))
         .args(["--config", config.to_str().unwrap()])
         .args(args)
-        .args(["127.0.0.1", "-u", "root", "-p", "pass", "--port", &port.to_string()])
+        .args(["127.0.0.1", "-u", "root", "--port", &port.to_string()]).env("VAPX_PASS", "pass")
         .envs(env.iter().copied())
         .stdin(Stdio::null())
         .output()
@@ -221,12 +221,37 @@ fn a_new_users_password_can_come_from_a_private_file_but_not_an_open_one() {
 }
 
 #[test]
-fn a_password_on_the_command_line_still_works_but_warns() {
+fn a_password_on_the_command_line_is_refused_and_nothing_is_sent() {
     let (port, log) = camera(USERS);
     let out = run(&["user", "update", "--name", "view", "--pwd", "cli-secret-3"], port, "root");
+    assert_eq!(out.status.code(), Some(2), "{}", err(&out));
+    assert!(err(&out).contains("USAGE") && err(&out).contains("--pwd-env"), "{}", err(&out));
+    assert!(!err(&out).contains("cli-secret-3"), "the value must not be echoed: {}", err(&out));
+    assert!(!sent(&log, "cli-secret-3") && !sent(&log, "POST"), "{:?}", log.lock().unwrap());
+}
+
+#[test]
+fn a_new_password_can_come_from_stdin() {
+    use std::io::Write;
+    let (port, log) = camera(USERS);
+    let dir = std::env::temp_dir().join(format!("vapx-accounts-stdin-{}", port));
+    std::fs::create_dir_all(&dir).unwrap();
+    let config = dir.join("cameras.yaml");
+    std::fs::write(&config, "cameras:\n  cam1:\n    host: 192.0.2.10\n").unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_vapx"))
+        .args(["--config", config.to_str().unwrap(), "user", "update", "127.0.0.1", "-u", "root", "--port", &port.to_string()])
+        .args(["--name", "view", "--pwd-stdin"])
+        .env("VAPX_PASS", "pass")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"stdin-secret-4\n").unwrap();
+    let out = child.wait_with_output().unwrap();
     assert!(out.status.success(), "{}", err(&out));
-    assert!(sent(&log, "cli-secret-3"));
-    assert!(err(&out).contains("process list"), "{}", err(&out));
+    assert!(sent(&log, "stdin-secret-4"), "{:?}", log.lock().unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -249,7 +274,7 @@ fn without_a_password_and_without_a_terminal_nothing_is_sent() {
 #[test]
 fn two_password_sources_at_once_are_refused() {
     let (port, _) = camera(USERS);
-    let out = run(&["user", "add", "--name", "x", "--pwd", "a", "--pwd-env", "B"], port, "root");
+    let out = run(&["user", "add", "--name", "x", "--pwd-file", "a", "--pwd-env", "B"], port, "root");
     assert!(!out.status.success());
     assert!(err(&out).contains("cannot be used with"), "{}", err(&out));
 }

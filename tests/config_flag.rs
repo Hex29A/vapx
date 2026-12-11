@@ -79,6 +79,9 @@ impl Env {
             .env("HOME", &self.dir)
             .env_remove("VAPX_CONFIG")
             .env_remove("VAPIX_CONFIG")
+            .env_remove("VAPX_SECRETS")
+            .env("VAPX_PASS", "pass")
+            .env("VAPX_NO_INPUT", "1")
             .stdin(Stdio::null())
             .output()
             .unwrap()
@@ -105,7 +108,7 @@ fn a_missing_config_file_is_an_error_for_commands_that_read() {
         &["--config", missing, "config", "list"][..],
         &["--config", missing, "config", "path"][..],
         &["--config", missing, "info", "fallback"][..],
-        &["--config", missing, "fw", "status", "127.0.0.1", "-u", "root", "-p", "pass", "--port", "9"][..],
+        &["--config", missing, "fw", "status", "127.0.0.1", "-u", "root", "--port", "9"][..],
     ] {
         let out = env.run(args);
         assert!(!out.status.success(), "{args:?} must fail");
@@ -161,9 +164,12 @@ fn enroll_dry_run_names_the_file_it_would_write() {
 fn config_add_and_init_create_the_named_file_and_not_the_default_one() {
     let env = Env::new("add");
     let named = env.explicit();
-    let out = env.run(&["--config", named.to_str().unwrap(), "config", "add", "--name", "cam1", "--host", "192.0.2.5", "--pass", "secret", "--no-verify"]);
+    let out = env.run(&["--config", named.to_str().unwrap(), "config", "add", "192.0.2.5", "--name", "cam1", "--no-verify"]);
     assert!(out.status.success(), "{}", err(&out));
-    assert!(std::fs::read_to_string(&named).unwrap().contains("cam1"));
+    let yaml = std::fs::read_to_string(&named).unwrap();
+    assert!(yaml.contains("cam1") && !yaml.contains("pass:"), "no password in cameras.yaml:\n{yaml}");
+    let secrets = named.parent().unwrap().join("secrets.yaml");
+    assert!(std::fs::read_to_string(&secrets).unwrap().contains("cam1: pass"));
     assert!(!env.default_config().exists());
 
     let other = env.dir.join("other").join("cameras.yaml");

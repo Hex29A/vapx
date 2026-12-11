@@ -3,7 +3,8 @@ use clap::{Args, ValueEnum};
 use crate::cmd::pwd::PwdArgs;
 use crate::config::cameras;
 use crate::config::credentials::Credentials;
-use crate::config::{envfile, writer};
+use crate::config::secrets::{self, Secrets};
+use crate::config::writer;
 use crate::enroll::{naming, password};
 use crate::output::format;
 use crate::vapix::client::VapixClient;
@@ -54,7 +55,7 @@ pub struct EnrollCmd {
     pub to_group: Option<String>,
 
     /// Use a password of your own instead of a generated one (validated against the device
-    /// policy): --pwd-env or --pwd-file keep it out of the process list
+    /// policy): --pwd-env, --pwd-file or --pwd-stdin
     #[command(flatten)]
     pub pwd: PwdArgs,
 
@@ -69,20 +70,6 @@ pub struct EnrollCmd {
     /// Also write the full result, including the password, to this file (mode 0600)
     #[arg(long)]
     pub out: Option<std::path::PathBuf>,
-
-    /// Keep the password in an env file and write `pass: "${NAME}"` to cameras.yaml.
-    /// This is the default, as VAPX_PASS_<CAMERA NAME>, when the env file already exists
-    #[arg(long, value_name = "NAME", conflicts_with = "pass_inline")]
-    pub pass_env: Option<String>,
-
-    /// The env file for the password (default: `env` next to cameras.yaml). Created with
-    /// mode 0600; the line is appended and nothing in it is rewritten
-    #[arg(long, value_name = "PATH", conflicts_with = "pass_inline")]
-    pub env_file: Option<std::path::PathBuf>,
-
-    /// Write the password in clear text to cameras.yaml even when an env file exists
-    #[arg(long)]
-    pub pass_inline: bool,
 
     /// Run the device self-test before the account is created. It only works then,
     /// while the camera is still in its initial setup (AXIS OS 12 and later)
@@ -147,7 +134,7 @@ impl EnrollCmd {
             None => password::generate(policy, self.pwd_length),
         };
 
-        let existing_names: Vec<String> = cameras::load_cameras()
+        let existing_names: Vec<String> = cameras::load_cameras_lenient()
             .ok()
             .flatten()
             .map(|c| c.cameras.keys().cloned().collect())
@@ -163,7 +150,7 @@ impl EnrollCmd {
         // the account exists would leave the camera enrolled but unfiled, and
         // the account cannot be created twice.
         if let Some(ref g) = self.to_group {
-            let groups = cameras::load_cameras()
+            let groups = cameras::load_cameras_lenient()
                 .ok()
                 .flatten()
                 .map(|c| {
@@ -181,11 +168,12 @@ impl EnrollCmd {
             }
         }
 
-        // Where the password goes, decided and checked before the camera is
-        // touched: an env name that is taken or a password the env file cannot
-        // hold must not be found after the account exists.
+        // Where the password goes, checked before the camera is touched: a secrets file
+        // that others can read, or one that cannot be parsed, must not be found after the
+        // account exists.
         let config_path = cameras::config_write_path();
-        let env_plan = self.env_plan(&config_path, &pwd)?;
+        let secrets_path = secrets::path_for(&config_path);
+        Secrets::load(&secrets_path)?;
 
         if self.dry_run {
             format::ok(&serde_json::json!({
@@ -202,14 +190,7 @@ impl EnrollCmd {
                 } else { "given on the command line" },
                 "group": self.to_group.clone(),
                 "would_write": config_path.display().to_string(),
-                "password_storage": match &env_plan {
-                    Some(plan) => format!(
-                        "env file {} as {}",
-                        plan.path.display(),
-                        plan.name.as_deref().unwrap_or("VAPX_PASS_<CAMERA NAME>")
-                    ),
-                    None => "cameras.yaml (clear text)".to_string(),
-                },
+                "password_storage": format!("secrets file {}", secrets_path.display()),
                 "selftest": if self.selftest { "would run before the account is created" } else { "not requested" },
             }));
             return Ok(());
@@ -287,30 +268,40 @@ impl EnrollCmd {
             None => naming::derive_unique(&model, &serial, &existing_names),
         };
 
-        // 6. Write the config entry. If this fails the credentials are still
-        //    reported, so the camera is never left with a lost password.
-        //    With an env file the password goes there first, so cameras.yaml
-        //    never refers to a variable that holds nothing.
-        let write_result = store_in_env(env_plan.as_ref(), &name, &pwd).and_then(|var| {
-            writer::add_camera(
-                &config_path,
-                &writer::NewCamera {
-                    name: name.clone(),
-                    host: self.host.clone(),
-                    user: Some(self.account.clone()),
-                    pass: Some(match &var {
-                        Some(v) => format!("${{{}}}", v),
-                        None => pwd.clone(),
-                    }),
-                    https: false,
-                    port: self.port,
-                },
-            )?;
-            Ok(var)
-        });
+        // 6. Store the password, then write the config entry. If either fails the
+        //    credentials are still reported, so the camera is never left with a lost password.
+        //    The password goes first, so cameras.yaml never names a camera without one.
+        let write_result = Secrets::load(&secrets_path)
+            .and_then(|mut store| {
+                store.set(&name, &pwd);
+                store.save(&secrets_path)
+            })
+            .map_err(|e| anyhow::anyhow!("password not stored in {}: {:#}", secrets_path.display(), e))
+            .and_then(|()| {
+                let added = writer::add_camera(
+                    &config_path,
+                    &writer::NewCamera {
+                        name: name.clone(),
+                        host: self.host.clone(),
+                        user: Some(self.account.clone()),
+                        pass: None,
+                        https: false,
+                        port: self.port,
+                    },
+                );
+                if added.is_err() {
+                    // No password stays behind for a camera that is not in the config.
+                    if let Ok(mut store) = Secrets::load(&secrets_path) {
+                        if store.remove(&name) {
+                            let _ = store.save(&secrets_path);
+                        }
+                    }
+                }
+                added
+            });
 
         let group_result = match (&self.to_group, &write_result) {
-            (Some(g), Ok(_)) => match writer::add_to_group(&config_path, g, &name) {
+            (Some(g), Ok(())) => match writer::add_to_group(&config_path, g, &name) {
                 Ok(()) => Some(format!("added to group '{}'", g)),
                 Err(e) => Some(format!("group '{}' not updated: {}", g, e)),
             },
@@ -333,13 +324,8 @@ impl EnrollCmd {
                 Err(e) => format!("NOT WRITTEN: {}", e),
             },
         });
-        if let (Ok(Some(var)), Some(plan)) = (&write_result, &env_plan) {
-            result["password_stored"] = serde_json::Value::String(format!(
-                "{} in {}; cameras.yaml refers to ${{{}}}, so load that file into the environment before running vapx",
-                var,
-                plan.path.display(),
-                var
-            ));
+        if write_result.is_ok() {
+            result["password_stored"] = serde_json::Value::String(format!("in {}", secrets_path.display()));
         }
         if let Some(st) = selftest_result {
             result["selftest"] = st;
@@ -412,37 +398,6 @@ impl EnrollCmd {
         }
     }
 
-    /// Where the password will be kept: an env file when `--pass-env` or
-    /// `--env-file` asks for it or the default env file exists, else
-    /// cameras.yaml. Fails before anything is created if the name is taken or
-    /// the password cannot be written to an env file unchanged.
-    fn env_plan(&self, config_path: &std::path::Path, pwd: &str) -> anyhow::Result<Option<EnvPlan>> {
-        if self.pass_inline {
-            return Ok(None);
-        }
-        let path = self.env_file.clone().unwrap_or_else(|| envfile::default_path(config_path));
-        if self.pass_env.is_none() && self.env_file.is_none() && !path.exists() {
-            return Ok(None);
-        }
-        if !envfile::value_is_safe(pwd) {
-            anyhow::bail!(
-                "The password cannot go into the env file {} unchanged: use only A-Z a-z 0-9 and -_.+=:@%#,/ \
-                 (generated passwords always do), or --pass-inline to keep it in cameras.yaml",
-                path.display()
-            );
-        }
-        if let Some(ref name) = self.pass_env {
-            envfile::validate_name(name)?;
-            if envfile::names(&path)?.iter().any(|n| n == name) {
-                anyhow::bail!("{} is already defined in {}; choose another --pass-env name", name, path.display());
-            }
-        } else {
-            // Read it now, so an unreadable file stops us before the camera does.
-            envfile::names(&path)?;
-        }
-        Ok(Some(EnvPlan { path, name: self.pass_env.clone() }))
-    }
-
     /// A client with no credentials, for the pre-account endpoints.
     fn anonymous_client(&self) -> VapixClient {
         crate::cmd::make_client(&self.host, self.anonymous_creds(), self.timeout)
@@ -458,26 +413,6 @@ impl EnrollCmd {
             timeout: self.timeout.unwrap_or(10),
         }
     }
-}
-
-/// An env file the password goes into, and the variable name when it was
-/// given (otherwise it is derived from the camera name).
-struct EnvPlan {
-    path: std::path::PathBuf,
-    name: Option<String>,
-}
-
-/// Append the password to the env file, if there is one, and return the
-/// variable that holds it.
-fn store_in_env(plan: Option<&EnvPlan>, camera: &str, pwd: &str) -> anyhow::Result<Option<String>> {
-    let Some(plan) = plan else { return Ok(None) };
-    let var = match &plan.name {
-        Some(n) => n.clone(),
-        None => envfile::derive_name(camera, &envfile::names(&plan.path)?),
-    };
-    envfile::append(&plan.path, &var, pwd)
-        .map_err(|e| anyhow::anyhow!("password not stored in {}: {}", plan.path.display(), e))?;
-    Ok(Some(var))
 }
 
 fn mask(pw: &str) -> String {

@@ -8,7 +8,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
 type Log = Arc<Mutex<Vec<String>>>;
 
@@ -85,7 +85,15 @@ fn config(tag: &str, port: u16) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("vapx-acap-{}-{}", std::process::id(), tag));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("cameras.yaml");
-    std::fs::write(&path, format!("cameras:\n  cam1:\n    host: 127.0.0.1\n    port: {port}\n    user: root\n    pass: pass\n")).unwrap();
+    std::fs::write(&path, format!("cameras:\n  cam1:\n    host: 127.0.0.1\n    port: {port}\n    user: root\n")).unwrap();
+    // The password lives in the secrets file next to the config, private from the start.
+    let secrets = dir.join("secrets.yaml");
+    std::fs::write(&secrets, "cam1: pass\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&secrets, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
     path
 }
 
@@ -109,7 +117,7 @@ fn run(tag: &str, routes: Vec<Route>, args: &[&str]) -> Run {
         .arg("--config")
         .arg(&cfg)
         .args(args)
-        .arg("cam1")
+        .args(if args.contains(&"cam1") { &[][..] } else { &["cam1"][..] })
         .output()
         .unwrap();
     let reqs = log.lock().unwrap().clone();
@@ -288,17 +296,17 @@ fn a_file_that_is_not_a_package_is_refused_before_anything_is_sent() {
 fn unsigned_on_needs_yes_and_off_is_read_back() {
     let get_false = r#"<reply result="ok"><param name="AllowUnsigned" value="false" /></reply>"#;
     let get_true = r#"<reply result="ok"><param name="AllowUnsigned" value="true" /></reply>"#;
-    let r = run("uns-on", vec![route("/axis-cgi/applications/config.cgi", &[get_false])], &["acap", "unsigned", "on"]);
+    let r = run("uns-on", vec![route("/axis-cgi/applications/config.cgi", &[get_false])], &["acap", "unsigned", "cam1", "on"]);
     assert!(r.ok, "{}", r.err);
     assert_eq!(r.json()["data"]["performed"], false);
     assert!(r.reqs.iter().all(|q| !q.contains("action=set")), "{:?}", r.reqs);
 
-    let r = run("uns-off", vec![route("/axis-cgi/applications/config.cgi", &[get_true, get_false, get_false])], &["acap", "unsigned", "off"]);
+    let r = run("uns-off", vec![route("/axis-cgi/applications/config.cgi", &[get_true, get_false, get_false])], &["acap", "unsigned", "cam1", "off"]);
     assert!(r.ok, "{}", r.err);
     assert_eq!(r.json()["data"]["allowUnsigned"], false);
     assert!(r.reqs.iter().any(|q| q.contains("action=set") && q.contains("name=AllowUnsigned") && q.contains("value=false")), "{:?}", r.reqs);
 
-    let r = run("uns-status", vec![route("/axis-cgi/applications/config.cgi", &[get_true])], &["acap", "unsigned", "status"]);
+    let r = run("uns-status", vec![route("/axis-cgi/applications/config.cgi", &[get_true])], &["acap", "unsigned", "cam1", "status"]);
     assert!(r.ok, "{}", r.err);
     assert_eq!(r.json()["data"]["allowUnsigned"], true);
 }

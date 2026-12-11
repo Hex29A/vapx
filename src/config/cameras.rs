@@ -19,8 +19,22 @@ pub fn active_profile() -> Option<&'static str> {
     ACTIVE_PROFILE.get().map(|s| s.as_str())
 }
 
+/// Where camera passwords live. One backend per installation, never mixed.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SecretsBackend {
+    /// `secrets.yaml` next to cameras.yaml (the default).
+    #[default]
+    File,
+    /// The operating system's keyring (needs a build with the `keyring` feature).
+    Keyring,
+}
+
 #[derive(Debug, Deserialize, Clone)]
 pub struct CamerasConfig {
+    /// `secrets: file` (default) or `secrets: keyring`.
+    #[serde(default)]
+    pub secrets: SecretsBackend,
     #[serde(default)]
     pub defaults: Option<CameraDefaults>,
     pub cameras: HashMap<String, CameraEntry>,
@@ -43,6 +57,8 @@ pub struct CameraEntry {
     pub host: String,
     #[serde(default)]
     pub user: Option<String>,
+    /// Legacy: passwords moved to the secrets file in 0.38. Read only so that a config that
+    /// still has one is recognised (`vapx config migrate-secrets`); never used as a password.
     #[serde(default)]
     pub pass: Option<String>,
     #[serde(default)]
@@ -196,7 +212,9 @@ pub fn config_path() -> Option<PathBuf> {
     None
 }
 
-/// Load and parse the cameras config, substituting env vars in values.
+/// Load and parse the cameras config. A config that still holds passwords or `${VAR}`
+/// references is refused with `MIGRATION_REQUIRED`: since 0.38 passwords live in the secrets
+/// file only (`vapx config migrate-secrets` moves them).
 pub fn load_cameras() -> anyhow::Result<Option<CamerasConfig>> {
     let path = match config_path() {
         Some(p) => p,
@@ -213,48 +231,58 @@ pub fn load_cameras() -> anyhow::Result<Option<CamerasConfig>> {
     Ok(Some(config))
 }
 
-/// Parse config content (substituting env vars first). An empty document yields
-/// an empty config rather than an error, so a fresh file can be written into.
+/// Like [`load_cameras`] but accepts the pre-0.38 forms (`pass:`, `${VAR}`), unsubstituted.
+/// For the commands that repair or move such a config.
+pub fn load_cameras_lenient() -> anyhow::Result<Option<CamerasConfig>> {
+    let Some(path) = config_path() else { return Ok(None) };
+    let content = fs::read_to_string(&path).with_context(|| format!("Failed to read {}", path.display()))?;
+    Ok(Some(parse_config_lenient(&content).with_context(|| format!("Failed to parse {}", path.display()))?))
+}
+
+/// The camera names whose entry still holds a `pass:` value, sorted.
+pub fn cameras_with_passwords(config: &CamerasConfig) -> Vec<String> {
+    let mut v: Vec<String> = config.cameras.iter().filter(|(_, e)| e.pass.is_some()).map(|(n, _)| n.clone()).collect();
+    v.sort();
+    v
+}
+
+/// Whether the text has a `${VAR}` reference outside comments.
+pub fn has_env_references(content: &str) -> bool {
+    content.lines().any(|l| !l.trim_start().starts_with('#') && l.contains("${"))
+}
+
+/// Parse config content. An empty document yields an empty config rather than an error, so a
+/// fresh file can be written into. Passwords in the file are an error (see [`load_cameras`]).
 pub fn parse_config_str(content: &str) -> anyhow::Result<CamerasConfig> {
-    let content = substitute_env_vars(content);
+    let config = parse_config_lenient(content)?;
+    let with_pass = cameras_with_passwords(&config);
+    if !with_pass.is_empty() || has_env_references(content) {
+        let what = if with_pass.is_empty() {
+            "${VAR} references".to_string()
+        } else {
+            format!("passwords for: {}", with_pass.join(", "))
+        };
+        return Err(crate::error::VapxError::new(
+            "MIGRATION_REQUIRED",
+            format!("cameras.yaml still has {what}. Since 0.38 passwords live in the secrets file, not in cameras.yaml."),
+        )
+        .into());
+    }
+    Ok(config)
+}
+
+/// Parse without judging the passwords and without substituting `${VAR}`.
+pub fn parse_config_lenient(content: &str) -> anyhow::Result<CamerasConfig> {
     if content.trim().is_empty() {
         return Ok(CamerasConfig {
+            secrets: SecretsBackend::File,
             defaults: None,
             cameras: HashMap::new(),
             groups: HashMap::new(),
             profiles: HashMap::new(),
         });
     }
-    Ok(serde_yaml::from_str(&content)?)
-}
-
-/// Replace ${VAR_NAME} with environment variable values.
-fn substitute_env_vars(input: &str) -> String {
-    let mut result = input.to_string();
-    let re_pattern = "${";
-
-    while let Some(start) = result.find(re_pattern) {
-        let after_start = start + 2;
-        if let Some(end) = result[after_start..].find('}') {
-            let var_name = &result[after_start..after_start + end];
-            let replacement = std::env::var(var_name).unwrap_or_else(|_| {
-                tracing::warn!(
-                    "Environment variable '{}' referenced in config is not set; substituting empty string",
-                    var_name
-                );
-                String::new()
-            });
-            result = format!(
-                "{}{}{}",
-                &result[..start],
-                replacement,
-                &result[after_start + end + 1..]
-            );
-        } else {
-            break;
-        }
-    }
-    result
+    Ok(serde_yaml::from_str(content)?)
 }
 
 #[cfg(test)]
@@ -262,19 +290,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_substitute_env_vars() {
-        std::env::set_var("TEST_VAPX_PASS", "secret123");
-        let input = "pass: \"${TEST_VAPX_PASS}\"";
-        let result = substitute_env_vars(input);
-        assert_eq!(result, "pass: \"secret123\"");
-        std::env::remove_var("TEST_VAPX_PASS");
+    fn a_config_with_a_password_needs_migration() {
+        let err = parse_config_str("cameras:\n  a:\n    host: 192.0.2.1\n    pass: hunter2xyz\n").unwrap_err();
+        let c = crate::error::classify(&err);
+        assert_eq!(c.code, "MIGRATION_REQUIRED");
+        assert!(c.message.contains("a"), "{}", c.message);
+        assert!(!c.message.contains("hunter2xyz"), "the password must not be in the message");
     }
 
     #[test]
-    fn test_substitute_missing_var() {
-        let input = "pass: \"${NONEXISTENT_VAR_XYZ}\"";
-        let result = substitute_env_vars(input);
-        assert_eq!(result, "pass: \"\"");
+    fn a_config_with_an_env_reference_needs_migration() {
+        let err = parse_config_str("cameras:\n  a:\n    host: 192.0.2.1\n    user: \"${U}\"\n").unwrap_err();
+        assert_eq!(crate::error::classify(&err).code, "MIGRATION_REQUIRED");
+        // A comment that mentions the syntax is fine.
+        assert!(parse_config_str("# use ${VAR} no more\ncameras:\n  a:\n    host: 192.0.2.1\n").is_ok());
+    }
+
+    #[test]
+    fn a_clean_config_parses_and_the_backend_defaults_to_file() {
+        let c = parse_config_str("cameras:\n  a:\n    host: 192.0.2.1\n").unwrap();
+        assert_eq!(c.secrets, SecretsBackend::File);
+        let k = parse_config_str("secrets: keyring\ncameras:\n  a:\n    host: 192.0.2.1\n").unwrap();
+        assert_eq!(k.secrets, SecretsBackend::Keyring);
+    }
+
+    #[test]
+    fn the_lenient_parser_accepts_the_old_forms_unsubstituted() {
+        let c = parse_config_lenient("cameras:\n  a:\n    host: 192.0.2.1\n    pass: \"${X}\"\n").unwrap();
+        assert_eq!(c.cameras["a"].pass.as_deref(), Some("${X}"));
+        assert_eq!(cameras_with_passwords(&c), vec!["a".to_string()]);
     }
 
     #[test]

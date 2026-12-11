@@ -24,16 +24,29 @@ const READ_TOOLS: &[&str] = &[
     "list_analytics_producers", "check_systemready", "discover_apis",
 ];
 
+/// Write the secrets file next to a config: the camera passwords live there, never in cameras.yaml.
+fn write_secrets(config: &std::path::Path, names: &[&str]) {
+    let path = config.parent().unwrap().join("secrets.yaml");
+    let body: String = names.iter().map(|n| format!("{n}: pass\n")).collect();
+    std::fs::write(&path, body).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+}
+
 fn test_config(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("vapx-mcp-{}-{}", std::process::id(), tag));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("cameras.yaml");
     std::fs::write(
         &path,
-        "cameras:\n  front:\n    host: 192.0.2.10\n    user: root\n    pass: pass\n  \
-         yard:\n    host: 192.0.2.11\n    user: root\n    pass: pass\n",
+        "cameras:\n  front:\n    host: 192.0.2.10\n    user: root\n  \
+         yard:\n    host: 192.0.2.11\n    user: root\n",
     )
     .unwrap();
+    write_secrets(&path, &["front", "yard"]);
     path
 }
 
@@ -403,9 +416,10 @@ fn config_with_camera_extra(tag: &str, port: u16, extra: &str) -> PathBuf {
     let path = dir.join("cameras.yaml");
     std::fs::write(
         &path,
-        format!("cameras:\n  cam1:\n    host: 127.0.0.1\n    port: {port}\n    user: root\n    pass: pass\n{extra}"),
+        format!("cameras:\n  cam1:\n    host: 127.0.0.1\n    port: {port}\n    user: root\n{extra}"),
     )
     .unwrap();
+    write_secrets(&path, &["cam1"]);
     path
 }
 
@@ -658,9 +672,11 @@ fn config_with_cameras(tag: &str, cams: &[(&str, u16)]) -> PathBuf {
     let path = dir.join("cameras.yaml");
     let mut yaml = String::from("cameras:\n");
     for (name, port) in cams {
-        yaml.push_str(&format!("  {name}:\n    host: 127.0.0.1\n    port: {port}\n    user: root\n    pass: pass\n"));
+        yaml.push_str(&format!("  {name}:\n    host: 127.0.0.1\n    port: {port}\n    user: root\n"));
     }
     std::fs::write(&path, yaml).unwrap();
+    let names: Vec<&str> = cams.iter().map(|(n, _)| *n).collect();
+    write_secrets(&path, &names);
     path
 }
 
@@ -1222,7 +1238,7 @@ fn cert_csr_on_a_camera_without_the_rest_api_uses_the_legacy_call() {
 
 #[test]
 fn cert_remove_deletes_the_alias_from_the_collection_that_has_it() {
-    let (ok, out, err, reqs) = cert_run("cert-remove", cert_rest_routes(), &["remove", "--id", "client"]);
+    let (ok, out, err, reqs) = cert_run("cert-remove", cert_rest_routes(), &["remove", "--id", "client", "--yes"]);
     assert!(ok, "{err}");
     assert_eq!(reqs.iter().filter(|r| r.starts_with("DELETE ")).collect::<Vec<_>>(), ["DELETE /config/rest/cert/v1/certificates/client "]);
     assert!(out.contains("Certificate client removed"), "{out}");
@@ -1232,14 +1248,14 @@ fn cert_remove_deletes_the_alias_from_the_collection_that_has_it() {
 fn cert_remove_refuses_an_alias_that_is_both_a_certificate_and_a_ca_certificate() {
     let mut routes = cert_rest_routes();
     routes.push(json_route("/config/rest/cert/v1/ca_certificates/client", CERT_V1_ONE));
-    let (ok, _, err, reqs) = cert_run("cert-remove-both", routes, &["remove", "--id", "client"]);
+    let (ok, _, err, reqs) = cert_run("cert-remove-both", routes, &["remove", "--id", "client", "--yes"]);
     assert!(!ok);
     assert!(err.contains("--kind"), "{err}");
     assert!(reqs.iter().all(|r| !r.starts_with("DELETE")), "{reqs:?}");
 
     let mut routes = cert_rest_routes();
     routes.push(json_route("/config/rest/cert/v1/ca_certificates/client", CERT_V1_ONE));
-    let (ok, out, err, reqs) = cert_run("cert-remove-ca", routes, &["remove", "--id", "client", "--kind", "ca"]);
+    let (ok, out, err, reqs) = cert_run("cert-remove-ca", routes, &["remove", "--id", "client", "--kind", "ca", "--yes"]);
     assert!(ok, "{err}");
     assert_eq!(reqs.iter().filter(|r| r.starts_with("DELETE ")).collect::<Vec<_>>(), ["DELETE /config/rest/cert/v1/ca_certificates/client "]);
     assert!(out.contains("CA certificate client removed"), "{out}");
@@ -1247,7 +1263,7 @@ fn cert_remove_refuses_an_alias_that_is_both_a_certificate_and_a_ca_certificate(
 
 #[test]
 fn cert_remove_of_an_unknown_alias_deletes_nothing() {
-    let (ok, _, err, reqs) = cert_run("cert-remove-none", cert_rest_routes(), &["remove", "--id", "nothing"]);
+    let (ok, _, err, reqs) = cert_run("cert-remove-none", cert_rest_routes(), &["remove", "--id", "nothing", "--yes"]);
     assert!(!ok);
     assert!(err.contains("No certificate with alias 'nothing'"), "{err}");
     assert!(reqs.iter().all(|r| !r.starts_with("DELETE")), "{reqs:?}");
@@ -1258,7 +1274,7 @@ fn cert_remove_on_a_camera_without_the_rest_api_uses_the_legacy_call() {
     let (ok, _, err, reqs) = cert_run(
         "cert-remove-legacy",
         vec![missing_route("/config/rest/cert/v1"), json_route("/axis-cgi/certificate/certificate.cgi", r#"{"data":{}}"#)],
-        &["remove", "--id", "c9"],
+        &["remove", "--id", "c9", "--yes"],
     );
     assert!(ok, "{err}");
     let body = sent(&reqs, "POST /axis-cgi/certificate/certificate.cgi ");
@@ -1276,7 +1292,7 @@ fn cert_self_sign_refuses_zero_days_and_sends_nothing() {
 
 #[test]
 fn cert_remove_with_a_kind_still_checks_that_the_alias_is_there() {
-    let (ok, _, err, reqs) = cert_run("cert-remove-kind", cert_rest_routes(), &["remove", "--id", "client", "--kind", "ca"]);
+    let (ok, _, err, reqs) = cert_run("cert-remove-kind", cert_rest_routes(), &["remove", "--id", "client", "--kind", "ca", "--yes"]);
     assert!(!ok);
     assert!(err.contains("No CA certificate with alias 'client'"), "{err}");
     assert!(reqs.iter().all(|r| !r.starts_with("DELETE")), "{reqs:?}");
@@ -1615,4 +1631,73 @@ fn a_siren_runs_for_a_bounded_time() {
     call_text(&mut s, 3, "activate_siren", json!({"camera_id": "cam1", "siren_pattern": "wail", "confirm": true}));
     let all = requests(&log).join("\n");
     assert!(all.contains(r#""value":30"#), "no duration given means 30 seconds: {all}");
+}
+
+// ---- credentials: the secrets file, read again on every call (0.38) ----
+
+#[test]
+fn a_camera_added_while_the_server_runs_works_at_once_without_a_restart() {
+    let (port1, _) = fake_camera(vec![json_route("/axis-cgi/basicdeviceinfo.cgi", r#"{"apiVersion":"1.0","data":{"propertyList":{"ProdNbr":"P1111","Version":"11.0.0"}}}"#)]);
+    let (port2, log2) = fake_camera(vec![json_route("/axis-cgi/basicdeviceinfo.cgi", r#"{"apiVersion":"1.0","data":{"propertyList":{"ProdNbr":"P2222","Version":"12.0.0"}}}"#)]);
+    let config = config_with_camera("hotreload", port1);
+    let mut s = Stdio_::start(&config);
+    s.initialize();
+
+    // The camera that is not there yet is an error that says what to do.
+    let err = error_text(&mut s, 2, "get_camera_info", json!({"camera_id": "newcam"}));
+    assert!(err.contains("UNKNOWN_CAMERA"), "{err}");
+
+    // `vapx add` (or anything else) writes the config and the secrets file; the running server
+    // sees both on the next call.
+    let dir = config.parent().unwrap();
+    let yaml = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, format!("{yaml}  newcam:\n    host: 127.0.0.1\n    port: {port2}\n    user: root\n")).unwrap();
+    write_secrets(&config, &["cam1", "newcam"]);
+    assert!(dir.join("secrets.yaml").exists());
+
+    let ids: Value = serde_json::from_str(&call_text(&mut s, 3, "list_cameras", json!({}))).unwrap();
+    let ids: Vec<&str> = ids.as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["cam1", "newcam"]);
+    let info: Value = serde_json::from_str(&call_text(&mut s, 4, "get_camera_info", json!({"camera_id": "newcam"}))).unwrap();
+    assert_eq!(info["ProdNbr"], "P2222");
+    assert!(!requests(&log2).is_empty(), "the new camera was really called");
+}
+
+#[test]
+fn tool_errors_carry_the_same_code_and_hint_as_the_cli() {
+    let (port, _) = fake_camera(vec![json_route("/axis-cgi/basicdeviceinfo.cgi", r#"{"data":{"propertyList":{}}}"#)]);
+    let config = config_with_camera("codes", port);
+    let mut s = Stdio_::start(&config);
+    s.initialize();
+
+    // A typo: the closest camera is named.
+    let e = error_text(&mut s, 2, "get_camera_info", json!({"camera_id": "cam"}));
+    assert!(e.starts_with("Error: "), "{e}");
+    assert!(e.contains("[code: UNKNOWN_CAMERA]") && e.contains("Did you mean 'cam1'?") && e.contains("Hint:"), "{e}");
+
+    // A camera whose password is missing.
+    let dir = config.parent().unwrap();
+    std::fs::write(dir.join("secrets.yaml"), "other: x\n").unwrap();
+    let e = error_text(&mut s, 3, "get_camera_info", json!({"camera_id": "cam1"}));
+    assert!(e.contains("[code: MISSING_PASSWORD]") && e.contains("vapx config set-secret cam1"), "{e}");
+
+    // A secrets file others can read is refused, and the password is not in the message.
+    std::fs::write(dir.join("secrets.yaml"), "cam1: leak-me-not\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir.join("secrets.yaml"), std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    let e = error_text(&mut s, 4, "get_camera_info", json!({"camera_id": "cam1"}));
+    assert!(e.contains("[code: SECRETS_PERMISSIONS]") && e.contains("chmod 600") && !e.contains("leak-me-not"), "{e}");
+}
+
+#[test]
+fn a_config_that_still_has_passwords_asks_for_the_migration_through_the_tools_too() {
+    let (port, _) = fake_camera(vec![]);
+    let config = config_with_camera_extra("legacy", port, "    pass: hunter2xyz\n");
+    let mut s = Stdio_::start(&config);
+    s.initialize();
+    let e = error_text(&mut s, 2, "list_cameras", json!({}));
+    assert!(e.contains("[code: MIGRATION_REQUIRED]") && e.contains("migrate-secrets") && !e.contains("hunter2xyz"), "{e}");
 }

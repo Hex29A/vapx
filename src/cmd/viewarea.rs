@@ -31,7 +31,7 @@ pub struct ViewareaGetCmd {
     pub id: i64,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,
@@ -63,7 +63,7 @@ pub struct ViewareaSetCmd {
     pub height: i32,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,

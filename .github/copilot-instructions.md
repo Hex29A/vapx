@@ -67,7 +67,9 @@ vapx/
       rule.rs            # vapx rule — action rule management
       storage.rs         # vapx storage — SD card/edge storage management
       health.rs          # vapx health — fleet health check
-      config.rs          # vapx config — config file + keyring management
+      config.rs          # vapx config — config file, secrets, migrate-secrets, check
+      add.rs             # vapx add / --save (connect, name, group, write YAML + secret)
+      help.rs            # EXAMPLES for every --help, did-you-mean for verbs
       temp.rs            # vapx temp — temperature sensor readings
       daynight.rs        # vapx daynight — IR-cut filter mode
       imaging.rs         # vapx imaging — image sensor settings
@@ -112,8 +114,11 @@ vapx/
       viewarea.rs        # View area management (viewarea/info.cgi)
     config/
       mod.rs
-      cameras.rs         # cameras.yaml loading, env var substitution
-      credentials.rs     # Credential resolution (yaml > keyring > flags > prompt)
+      cameras.rs         # cameras.yaml loading (strict: pass:/${VAR} is MIGRATION_REQUIRED)
+      credentials.rs     # Credential resolution (config name > config host > ad hoc address > UNKNOWN_CAMERA)
+      secrets.rs         # secrets.yaml (0600, atomic write + backup), or the keyring backend
+      input.rs           # prompts only on a TTY, --no-input, --password-stdin/-file, VAPX_PASS
+      legacy.rs          # old env-file parser, used only by `config migrate-secrets`
       writer.rs          # Safe cameras.yaml edits — validated, atomic, comment-preserving
     enroll/
       naming.rs          # Config-key derivation from model + serial
@@ -186,11 +191,9 @@ defaults:
 cameras:
   entrance:
     host: 192.168.1.100
-    pass: "${ENTRANCE_PASS}"
   parking:
     host: 192.168.1.101
     user: admin
-    pass: "${PARKING_PASS}"
     https: true
 
 groups:
@@ -201,7 +204,7 @@ groups:
 
 Features:
 - Name-based resolution: `vapx info entrance` resolves via config
-- `${ENV_VAR}` substitution at load time
+- No passwords in the file: they are in `secrets.yaml` next to it (`vapx add`, `vapx config set-secret`, `vapx config migrate-secrets`)
 - Defaults inherited by all cameras
 - Groups for batch operations
 - Search order: `$VAPX_CONFIG` → `./cameras.yaml` → `~/.config/vapx/cameras.yaml`
@@ -210,15 +213,18 @@ Features:
 
 ## Credential Resolution (config/credentials.rs)
 
-Priority order:
-1. `cameras.yaml` lookup by camera name or host. `-u`/`-p` override the stored
-   username and password, but the entry still supplies host, port and TLS
-   settings — the flags override the credentials, not the address.
-2. OS keyring lookup, for a configured camera with no `pass` (`--features keyring`)
-3. `-u`/`-p` flags, for a host that is not in the config at all
-4. Interactive prompt (if TTY)
+Resolution order:
+1. An exact camera name in `cameras.yaml`: host, port and TLS from the entry, the password from `secrets.yaml` (or the keyring).
+2. A host or IP that matches a configured camera: the same.
+3. An IP, or a name that resolves in DNS: an ad-hoc camera. User from `-u`/`VAPX_USER`; password from `--password-stdin`, `--password-file` or `VAPX_PASS`.
+4. Anything else: `UNKNOWN_CAMERA` with a did-you-mean and a hint to `vapx add`. Never a password prompt.
 
-The `host` argument resolves through config: if it matches a camera name, use that entry's host/credentials.
+There is no `-p`/`--pass`: a password is never a flag value. Prompts happen only when stdin and stdout are TTYs and `--no-input`/`VAPX_NO_INPUT` is not set.
+
+### Errors, exit codes, dry run
+- Return `error::VapxError` (code, message, hint) for anything a caller can act on; `error::classify` maps everything else (HTTP 401/403 → `AUTH_FAILED`, 404/405/501 → `NOT_SUPPORTED`, connect/timeout → `UNREACHABLE`). Exit codes: 2 usage, 3 auth, 4 not supported, 5 unreachable, 1 other. JSON on stderr when not a TTY.
+- `--dry-run` is global and enforced in `vapix/dryrun.rs` at the `VapixClient` layer: reads go out, the first non-read request is recorded and not sent. A new read-only CGI must be added to the allowlist there, or a dry run will stop at it.
+- Anything that erases or removes needs `--yes` (use `cmd::confirm::confirm`). Every command needs an `EXAMPLES` entry in `cmd/help.rs` (a test enforces it), and the camera is the first positional argument.
 
 ---
 
@@ -264,7 +270,7 @@ pub struct XxxCmd {
     pub host: String,
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)] // removed flag: resolve() answers with a USAGE hint
     pub pass: Option<String>,
     #[arg(short = 'k', long)]
     pub insecure: bool,

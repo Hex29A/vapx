@@ -13,7 +13,7 @@ pub struct AuditCmd {
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
 
-    #[arg(short, long, env = "VAPX_PASS")]
+    #[arg(short, long, hide = true)]
     pub pass: Option<String>,
 
     #[arg(short = 'k', long)]

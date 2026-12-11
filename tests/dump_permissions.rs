@@ -50,7 +50,7 @@ fn run(args: &[&str], dir: &std::path::Path, port: u16) {
     let out = Command::new(env!("CARGO_BIN_EXE_vapx"))
         .args(["--config", dir.join("cameras.yaml").to_str().unwrap()])
         .args(args)
-        .args(["127.0.0.1", "-u", "root", "-p", "pass", "--port", &port.to_string()])
+        .args(["127.0.0.1", "-u", "root", "--port", &port.to_string()]).env("VAPX_PASS", "pass")
         .stdin(Stdio::null())
         .output()
         .unwrap();

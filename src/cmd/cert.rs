@@ -88,6 +88,10 @@ pub enum CertCommands {
         /// Which collection the alias is in, when it exists as both a certificate and a CA certificate
         #[arg(long, value_parser = ["certificate", "ca"])]
         kind: Option<String>,
+
+        /// Confirm the removal
+        #[arg(short, long)]
+        yes: bool,
     },
 }
 
@@ -129,7 +133,8 @@ impl CertCmd {
                 let data = resp.get("data").unwrap_or(&resp);
                 format::ok(data);
             }
-            CertCommands::Remove { cam, id, kind } => {
+            CertCommands::Remove { cam, id, kind, yes } => {
+                crate::cmd::confirm::confirm(&format!("Removing certificate {id} from {} cannot be undone", cam.host), yes)?;
                 let (creds, host) = resolve_cam(&cam)?;
                 let client = crate::cmd::make_client(&host, creds, cam.timeout);
                 let kind = kind.as_deref().map(|k| if k == "ca" { Kind::Ca } else { Kind::Certificate });

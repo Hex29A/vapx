@@ -1,11 +1,12 @@
-//! Camera lookup for tool calls: the same `cameras.yaml` (with env-var
-//! substitution) the CLI uses, read again on every call so edits made with
-//! `vapx config` show up without restarting the server.
+//! Camera lookup for tool calls: the same `cameras.yaml` and secrets file the CLI uses, both read
+//! again on every call so a camera added with `vapx add` (or a changed password) works at once,
+//! without restarting the server.
 
-use anyhow::{anyhow, bail};
+use anyhow::anyhow;
 use serde_json::{json, Value};
 
-use crate::config::cameras::load_cameras;
+use crate::config::cameras::{load_cameras, SecretsBackend};
+use crate::error::VapxError;
 use crate::config::credentials::Credentials;
 use crate::vapix::client::VapixClient;
 
@@ -32,26 +33,28 @@ pub fn open_for_firmware(id: &str) -> anyhow::Result<Cam> {
 }
 
 fn open_as(id: &str, firmware: bool) -> anyhow::Result<Cam> {
-    let config = load_cameras()?.ok_or_else(|| anyhow!("No cameras.yaml found"))?;
+    let config = load_cameras()?.ok_or_else(|| VapxError::new("CONFIG_NOT_FOUND", "No cameras.yaml found."))?;
     let entry = match config.cameras.get(id) {
         Some(e) => e,
-        None => {
-            let mut ids: Vec<&str> = config.cameras.keys().map(String::as_str).collect();
-            ids.sort_unstable();
-            bail!("Camera '{}' not found. Available cameras: {}", id, ids.join(", "));
-        }
+        None => return Err(crate::config::credentials::unknown_camera(id, Some(&config)).into()),
     };
     if !entry.enabled {
-        bail!("Camera '{}' is disabled in cameras.yaml", id);
+        return Err(VapxError::usage(format!("Camera '{id}' is disabled in cameras.yaml.")).hint("set `enabled: true` on it in cameras.yaml").into());
     }
     let user = config
         .effective_user(entry)
         .ok_or_else(|| anyhow!("Camera '{}' has no user in cameras.yaml", id))?;
-    let pass = entry
-        .pass
-        .clone()
-        .or_else(|| crate::cmd::config::keyring_lookup(id))
-        .ok_or_else(|| anyhow!("Camera '{}' has no password in cameras.yaml or the keyring", id))?;
+    let stored = match config.secrets {
+        SecretsBackend::File => match crate::config::cameras::config_path() {
+            Some(path) => crate::config::secrets::lookup(&path, id)?,
+            None => None,
+        },
+        SecretsBackend::Keyring => crate::cmd::config::keyring_lookup(id),
+    };
+    let pass = stored.ok_or_else(|| {
+        VapxError::new("MISSING_PASSWORD", format!("Camera '{id}' has no stored password."))
+            .hint(format!("store one with `vapx config set-secret {id} --password-stdin`"))
+    })?;
     let https = config.effective_https(entry);
     let creds = Credentials {
         user,

@@ -86,7 +86,15 @@ fn config(tag: &str, port: u16) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("vapx-disk-{}-{}", std::process::id(), tag));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("cameras.yaml");
-    std::fs::write(&path, format!("cameras:\n  cam1:\n    host: 127.0.0.1\n    port: {port}\n    user: root\n    pass: pass\n")).unwrap();
+    std::fs::write(&path, format!("cameras:\n  cam1:\n    host: 127.0.0.1\n    port: {port}\n    user: root\n")).unwrap();
+    // The password lives in the secrets file next to the config, private from the start.
+    let secrets = dir.join("secrets.yaml");
+    std::fs::write(&secrets, "cam1: pass\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&secrets, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
     path
 }
 
@@ -121,7 +129,7 @@ fn run(tag: &str, routes: Vec<Route>, env: &[(&str, &str)], args: &[&str]) -> Ru
         .arg(&cfg)
         .arg("disk")
         .args(args)
-        .arg("cam1")
+        .args(if args.contains(&"cam1") { &[][..] } else { &["cam1"][..] })
         .env_remove("VAPX_DISK_PASSPHRASE")
         .env_remove("VAPX_DISK_NEW_PASSPHRASE")
         .envs(env.iter().copied())
@@ -418,14 +426,14 @@ fn encrypt_dry_run_shows_the_loss_and_whether_a_passphrase_is_available() {
             route("/axis-cgi/param.cgi", &[ENCRYPTION_YES]),
         ]
     };
-    let with = run("enc-dry", routes(), &[("VAPX_DISK_PASSPHRASE", PASSPHRASE)], &["encrypt", "on"]);
+    let with = run("enc-dry", routes(), &[("VAPX_DISK_PASSPHRASE", PASSPHRASE)], &["encrypt", "cam1", "on"]);
     assert!(with.ok, "{}", with.err);
     assert_eq!(with.json()["data"]["passphraseAvailable"], true);
     assert_eq!(with.json()["data"]["wouldErase"]["recordings"], 2);
     assert_no_passphrase(&with);
     assert!(with.hits("POST").is_empty(), "{:?}", with.reqs);
 
-    let without = run("enc-dry-no", routes(), &[], &["encrypt", "on"]);
+    let without = run("enc-dry-no", routes(), &[], &["encrypt", "cam1", "on"]);
     assert!(without.ok, "{}", without.err);
     assert_eq!(without.json()["data"]["passphraseAvailable"], false);
 }
@@ -447,7 +455,7 @@ fn encrypt_on_sends_the_passphrase_in_the_body_only_and_checks_the_result() {
             route("/axis-cgi/disks/mount.cgi", &[OK]),
         ],
         &[("VAPX_DISK_PASSPHRASE", PASSPHRASE)],
-        &["encrypt", "on", "--yes", "--poll-interval", "0"],
+        &["encrypt", "cam1", "on", "--yes", "--poll-interval", "0"],
     );
     assert!(r.ok, "{}", r.err);
     let post = r.hits("POST /axis-cgi/disks/enablediskencryption.cgi");
@@ -474,7 +482,7 @@ fn encrypt_off_uses_the_disable_call() {
             route("/axis-cgi/disks/mount.cgi", &[OK]),
         ],
         &[("VAPX_DISK_PASSPHRASE", PASSPHRASE)],
-        &["encrypt", "off", "--yes", "--poll-interval", "0"],
+        &["encrypt", "cam1", "off", "--yes", "--poll-interval", "0"],
     );
     assert!(r.ok, "{}", r.err);
     assert_eq!(r.hits("POST /axis-cgi/disks/disablediskencryption.cgi").len(), 1, "{:?}", r.reqs);
@@ -489,7 +497,7 @@ fn encrypt_stops_when_the_disk_already_is_in_the_wanted_state() {
         "enc-already",
         vec![route("/axis-cgi/disks/list.cgi", &[&enc]), route("/axis-cgi/param.cgi", &[ENCRYPTION_YES])],
         &[("VAPX_DISK_PASSPHRASE", PASSPHRASE)],
-        &["encrypt", "on", "--yes"],
+        &["encrypt", "cam1", "on", "--yes"],
     );
     assert!(!r.ok);
     assert!(r.err.contains("already encrypted"), "{}", r.err);
@@ -503,7 +511,7 @@ fn encrypt_on_a_camera_without_disk_encryption_does_nothing() {
         "enc-unsupported",
         vec![route("/axis-cgi/disks/list.cgi", &[&plain]), route("/axis-cgi/param.cgi", &["root.Properties.LocalStorage.DiskEncryption=no\n"])],
         &[("VAPX_DISK_PASSPHRASE", PASSPHRASE)],
-        &["encrypt", "on", "--yes"],
+        &["encrypt", "cam1", "on", "--yes"],
     );
     assert!(!r.ok);
     assert!(r.err.contains("no disk encryption"), "{}", r.err);
@@ -517,7 +525,7 @@ fn encrypt_with_yes_but_no_passphrase_changes_nothing() {
         "enc-nopass",
         vec![route("/axis-cgi/disks/list.cgi", &[&plain]), route("/axis-cgi/param.cgi", &[ENCRYPTION_YES])],
         &[],
-        &["encrypt", "on", "--yes"],
+        &["encrypt", "cam1", "on", "--yes"],
     );
     assert!(!r.ok);
     assert!(r.err.contains("VAPX_DISK_PASSPHRASE"), "{}", r.err);
@@ -538,7 +546,7 @@ fn a_passphrase_file_that_others_can_read_is_refused() {
         "enc-file",
         vec![route("/axis-cgi/disks/list.cgi", &[&plain]), route("/axis-cgi/param.cgi", &[ENCRYPTION_YES])],
         &[],
-        &["encrypt", "on", "--yes", "--passphrase-file", file.to_str().unwrap()],
+        &["encrypt", "cam1", "on", "--yes", "--passphrase-file", file.to_str().unwrap()],
     );
     assert!(!r.ok);
     assert!(r.err.contains("readable by others"), "{}", r.err);

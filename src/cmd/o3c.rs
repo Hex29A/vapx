@@ -40,12 +40,12 @@ pub enum O3cCommands {
     },
     /// Set the mode. `off` cuts cloud access and needs --yes
     Mode {
+        #[command(flatten)]
+        cam: CameraArgs,
+
         /// always, oneclick or off
         #[arg(value_enum)]
         mode: ModeArg,
-
-        #[command(flatten)]
-        cam: CameraArgs,
 
         /// Allow turning O3C off
         #[arg(short, long)]

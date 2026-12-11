@@ -1,8 +1,7 @@
 //! Where the password of an account comes from. A value on the command line shows in the
-//! process list and in the shell history, so the commands that take one also read it from an
-//! environment variable or a file, or ask for it in a terminal (like disk passphrases do).
+//! process list and in the shell history, so it is never a flag value: it is read from an
+//! environment variable, a file or stdin, or asked for in a terminal (like disk passphrases).
 
-use std::io::IsTerminal;
 use std::path::PathBuf;
 
 use anyhow::{bail, Context};
@@ -12,29 +11,27 @@ use crate::vapix::disk::secret_text;
 
 #[derive(Args, Clone, Debug, Default)]
 pub struct PwdArgs {
-    /// Password. Shows in the process list and the shell history: prefer --pwd-env, --pwd-file or
-    /// the prompt (asked for in a terminal when none of the three is given)
-    #[arg(long, conflicts_with_all = ["pwd_env", "pwd_file"])]
-    pub pwd: Option<String>,
-
-    /// Read the password from this environment variable
-    #[arg(long, value_name = "VAR", conflicts_with = "pwd_file")]
+    /// Read the password from this environment variable (asked for in a terminal when none of
+    /// --pwd-env, --pwd-file and --pwd-stdin is given)
+    #[arg(long, value_name = "VAR", conflicts_with_all = ["pwd_file", "pwd_stdin"])]
     pub pwd_env: Option<String>,
 
     /// Read the password from this file (mode 0600; one trailing newline is dropped)
-    #[arg(long, value_name = "FILE")]
+    #[arg(long, value_name = "FILE", conflicts_with = "pwd_stdin")]
     pub pwd_file: Option<PathBuf>,
+
+    /// Read the password from stdin (one trailing newline is dropped)
+    #[arg(long)]
+    pub pwd_stdin: bool,
 }
 
 impl PwdArgs {
-    /// The password from `--pwd`, `--pwd-env` or `--pwd-file`; None when none was given.
+    /// The password from `--pwd-env`, `--pwd-file` or `--pwd-stdin`; None when none was given.
     pub fn given(&self) -> anyhow::Result<Option<String>> {
-        let value = if let Some(p) = &self.pwd {
-            eprintln!(
-                "Warning: --pwd shows the password in the process list and the shell history; \
-                 --pwd-env, --pwd-file or the prompt keep it out."
-            );
-            p.clone()
+        let value = if self.pwd_stdin {
+            let mut buf = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf).context("cannot read the password from stdin")?;
+            crate::config::input::trim_newline(&buf).to_string()
         } else if let Some(var) = &self.pwd_env {
             secret_text(None, var, "password")?
         } else if let Some(path) = &self.pwd_file {
@@ -54,8 +51,13 @@ impl PwdArgs {
         if let Some(p) = self.given()? {
             return Ok(p);
         }
-        if !std::io::stdin().is_terminal() {
-            bail!("no password for {what}: give --pwd-env or --pwd-file (or --pwd, which shows in the process list)");
+        if !crate::config::input::prompts_allowed() {
+            return Err(crate::error::VapxError::new(
+                "MISSING_PASSWORD",
+                format!("No password for {what}, and prompts are off or there is no terminal. Missing: --pwd-env <VAR>, --pwd-file <path> or --pwd-stdin."),
+            )
+            .hint("for example: printf '%s' \"$NEWPW\" | vapx ... --pwd-stdin")
+            .into());
         }
         let first = rpassword::prompt_password(format!("Password for {what}: ")).context("cannot read the password")?;
         if first.is_empty() {
@@ -76,7 +78,8 @@ mod tests {
     use super::*;
 
     fn args(pwd: Option<&str>, env: Option<&str>, file: Option<PathBuf>) -> PwdArgs {
-        PwdArgs { pwd: pwd.map(Into::into), pwd_env: env.map(Into::into), pwd_file: file }
+        let _ = pwd;
+        PwdArgs { pwd_env: env.map(Into::into), pwd_file: file, pwd_stdin: false }
     }
 
     #[test]

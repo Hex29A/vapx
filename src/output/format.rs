@@ -101,16 +101,33 @@ pub fn ok_msg(message: &str) {
     println!("{}", serde_json::to_string_pretty(&envelope).unwrap());
 }
 
-/// Output an error as JSON to stderr and exit with code 1.
-/// `{"status":"error","code":"...","message":"..."}`
+/// Print an error to stderr and exit with the status of its class (see `crate::error`): JSON
+/// when stderr is not a terminal, readable text when it is.
+pub fn fail(e: &crate::error::VapxError) -> ! {
+    use std::io::IsTerminal;
+    // A dry run that stopped at a change is a success, whatever the command made of the stop.
+    if let Some(request) = crate::vapix::dryrun::take() {
+        ok(&crate::vapix::dryrun::report(request));
+        std::process::exit(0);
+    }
+    if std::io::stderr().is_terminal() {
+        eprintln!("{}", e.to_text());
+    } else {
+        eprintln!("{}", serde_json::to_string_pretty(&e.to_json()).unwrap());
+    }
+    std::process::exit(e.exit_code());
+}
+
+/// Output an error with `code` and `message`, and exit with the status of the code's class.
+/// `{"status":"error","code":"...","message":"...","hint":"..."}`
 pub fn err_json(code: &str, message: &str) -> ! {
-    let envelope = serde_json::json!({
-        "status": "error",
-        "code": code,
-        "message": message,
-    });
-    eprintln!("{}", serde_json::to_string_pretty(&envelope).unwrap());
-    std::process::exit(1);
+    fail(&crate::error::VapxError::new(code, message))
+}
+
+/// Like [`err_json`] with a hint: the exact command that fixes the problem.
+#[allow(dead_code)]
+pub fn err_hint(code: &str, message: &str, hint: &str) -> ! {
+    fail(&crate::error::VapxError::new(code, message).hint(hint))
 }
 
 /// Output `data` as plain text when `plain` is set, otherwise as a JSON

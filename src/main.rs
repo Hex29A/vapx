@@ -10,8 +10,10 @@ mod cmd;
 mod mcp;
 mod config;
 mod enroll;
+mod error;
 mod fsutil;
 mod output;
+mod suggest;
 mod vapix;
 
 #[derive(Parser)]
@@ -28,15 +30,15 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub filter: Option<String>,
 
-    /// Output format: json (default), table, csv, yaml
-    #[arg(long, global = true, default_value = "json")]
-    pub format: String,
+    /// Output format: json, table, csv or yaml [default: table in a terminal, json otherwise]
+    #[arg(long, global = true)]
+    pub format: Option<String>,
 
     /// Config profile to use (from cameras.yaml profiles section)
     #[arg(long, global = true)]
     pub profile: Option<String>,
 
-    /// Use HTTPS (and WSS) for cameras given with -u/-p; also forces it for
+    /// Use HTTPS (and WSS) for cameras given by address with -u; also forces it for
     /// cameras from cameras.yaml. Combine with -k for a self-signed certificate.
     #[arg(long, global = true, env = "VAPX_HTTPS")]
     pub https: bool,
@@ -44,6 +46,29 @@ pub struct Cli {
     /// Path to cameras.yaml config file
     #[arg(long, global = true)]
     pub config: Option<std::path::PathBuf>,
+
+    /// Never ask questions: a missing value is an error that lists what to pass. Also
+    /// VAPX_NO_INPUT=1. Prompts only ever happen when stdin and stdout are terminals
+    #[arg(long, global = true)]
+    pub no_input: bool,
+
+    /// Read the camera password from stdin (one trailing newline is dropped)
+    #[arg(long, global = true, conflicts_with = "password_file")]
+    pub password_stdin: bool,
+
+    /// Read the camera password from a file (mode 0600; one trailing newline is dropped)
+    #[arg(long, global = true, value_name = "FILE")]
+    pub password_file: Option<std::path::PathBuf>,
+
+    /// Show what a command would change on the camera, and change nothing: reads go out as usual,
+    /// the first request that would change something is reported instead of sent
+    #[arg(long, global = true)]
+    pub dry_run: bool,
+
+    /// After the command succeeds on a camera that was given by address and -u/password
+    /// (not from the config), save it to the config under this name
+    #[arg(long, global = true, value_name = "NAME")]
+    pub save: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -147,6 +172,8 @@ pub enum Commands {
     Enroll(cmd::enroll::EnrollCmd),
     /// Device readiness and factory-default state (works without credentials)
     Systemready(cmd::systemready::SystemreadyCmd),
+    /// Add a camera to the config: connect, name it, store config and password together
+    Add(cmd::add::AddArgs),
     /// Configuration management
     Config(cmd::config::ConfigCmd),
     /// Generate shell completions
@@ -187,9 +214,35 @@ pub struct NoMcp {
     _args: Vec<String>,
 }
 
+/// A command line clap could not parse: help and version go to stdout as usual, anything else is
+/// a `USAGE` error (exit status 2) in the same envelope as every other error, with clap's own
+/// "a similar subcommand exists" tip as the hint.
+fn usage_error(e: clap::Error) -> ! {
+    use clap::error::ErrorKind;
+    if matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand) {
+        e.exit();
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let rendered = e.render().to_string();
+    let plain: String = rendered
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with("Usage:") && !l.starts_with("For more information"))
+        .map(|l| l.trim_start_matches("error: ").trim().to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let hint = cmd::help::usage_hint(&args, &rendered);
+    output::format::fail(&error::VapxError::usage(plain).hint(hint));
+}
+
 fn main() {
     restore_sigpipe();
-    let cli = Cli::parse();
+    let cli = match cmd::help::decorate(Cli::command()).try_get_matches_from(std::env::args_os()).and_then(|m| {
+        use clap::FromArgMatches;
+        Cli::from_arg_matches(&m)
+    }) {
+        Ok(cli) => cli,
+        Err(e) => usage_error(e),
+    };
 
     // Set output filter before running commands
     if let Some(ref filter) = cli.filter {
@@ -197,12 +250,17 @@ fn main() {
         output::format::set_filter(keys);
     }
 
-    // Set output format
-    if cli.format != "json" {
-        output::format::set_output_format(cli.format.clone());
+    // Set output format: a table for a person at a terminal, JSON for everything that reads it.
+    let format = cli.format.clone().unwrap_or_else(|| {
+        if std::io::IsTerminal::is_terminal(&std::io::stdout()) { "table".to_string() } else { "json".to_string() }
+    });
+    if format != "json" {
+        output::format::set_output_format(format);
     }
 
     config::credentials::set_force_https(cli.https);
+    vapix::dryrun::set(cli.dry_run);
+    config::input::set_options(cli.no_input, cli.password_stdin, cli.password_file.clone());
 
     // Set explicit config path
     if let Some(ref config_path) = cli.config {
@@ -236,13 +294,15 @@ fn main() {
     // An explicit --config that does not exist is an error, unless the command is one that
     // creates the file there (it then never falls back to the default location).
     if let Some(path) = config::cameras::explicit_config_path() {
-        let creates = matches!(
+        let creates = cli.save.is_some()
+            || matches!(
             cli.command,
             Commands::Enroll(_)
+                | Commands::Add(_)
                 | Commands::Completions { .. }
                 | Commands::Mangen { .. }
                 | Commands::Config(cmd::config::ConfigCmd {
-                    command: cmd::config::ConfigCommands::Add { .. } | cmd::config::ConfigCommands::Init
+                    command: cmd::config::ConfigCommands::Add(_) | cmd::config::ConfigCommands::Init { .. }
                 })
         );
         if !path.exists() && !creates {
@@ -253,6 +313,7 @@ fn main() {
         }
     }
 
+    let save_name = cli.save.clone();
     let result = match cli.command {
         Commands::Info(cmd) => cmd.run(),
         Commands::Snap(cmd) => cmd.run(),
@@ -307,13 +368,14 @@ fn main() {
         Commands::Enroll(cmd) => cmd.run(),
         Commands::Systemready(cmd) => cmd.run(),
         Commands::Config(cmd) => cmd.run(),
+        Commands::Add(args) => cmd::add::run(args),
         Commands::Completions { shell } => {
-            let mut cmd = Cli::command();
+            let mut cmd = cmd::help::decorate(Cli::command());
             generate(shell, &mut cmd, "vapx", &mut std::io::stdout());
             Ok(())
         }
         Commands::Mangen { dir } => (|| -> anyhow::Result<()> {
-            let cmd = Cli::command();
+            let cmd = cmd::help::decorate(Cli::command());
             std::fs::create_dir_all(&dir)?;
             clap_mangen::generate_to(cmd, &dir)
                 .map_err(|e| anyhow::anyhow!("Failed to generate man pages: {}", e))?;
@@ -322,7 +384,19 @@ fn main() {
         })(),
     };
 
+    // A dry run that stopped at a change ends here, however the command took the stop (an error it
+    // passed on, or one it wrapped in its own words).
+    if let Some(request) = vapix::dryrun::take() {
+        output::format::ok(&vapix::dryrun::report(request));
+        std::process::exit(0);
+    }
+
+    let result = result.and_then(|()| match save_name {
+        Some(name) => cmd::add::save_adhoc(&name),
+        None => Ok(()),
+    });
+
     if let Err(e) = result {
-        output::format::err_json("ERROR", &format!("{:#}", e));
+        output::format::fail(&error::classify(&e));
     }
 }

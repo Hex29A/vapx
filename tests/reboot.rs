@@ -37,7 +37,7 @@ fn run_vapx(args: &[&str], port: u16) -> Output {
     let out = Command::new(env!("CARGO_BIN_EXE_vapx"))
         .args(["--config", config.to_str().unwrap()])
         .args(args)
-        .args(["127.0.0.1", "-u", "root", "-p", "pass", "--port", &port.to_string()])
+        .args(["127.0.0.1", "-u", "root", "--port", &port.to_string()]).env("VAPX_PASS", "pass")
         .stdin(Stdio::null())
         .output()
         .unwrap();
