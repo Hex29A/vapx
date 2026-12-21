@@ -1,10 +1,12 @@
 name: Prune artifacts
 
-# Manual run: deletes workflow artifacts older than the given number of days.
+# Runs daily and on demand: deletes workflow artifacts older than the given number of days.
 # New artifacts already expire after 7 days (see ci.yml); this clears the
 # backlog that was uploaded with the default 90-day retention.
 
 on:
+  schedule:
+    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
       days:
@@ -22,7 +24,7 @@ jobs:
       - name: Delete old artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-          DAYS: ${{ inputs.days }}
+          DAYS: ${{ inputs.days || '7' }}
         run: |
           cutoff=$(date -u -d "${DAYS} days ago" +%Y-%m-%dT%H:%M:%SZ)
           echo "Deleting non-expired artifacts created before $cutoff"
