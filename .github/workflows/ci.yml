@@ -143,6 +143,7 @@ jobs:
         with:
           name: vapx-${{ matrix.target }}
           path: target/${{ matrix.target }}/release/vapx${{ contains(matrix.target, 'windows') && '.exe' || '' }}
+          retention-days: 7
 
   tagged-release:
     needs: build-matrix
