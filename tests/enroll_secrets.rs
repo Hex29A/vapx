@@ -30,7 +30,7 @@ fn camera(login_works: bool) -> u16 {
                 let (status, body) = if line.contains("systemready.cgi") {
                     ("200 OK", r#"{"apiVersion":"1.4","data":{"systemready":"yes","needsetup":"yes","passphrasepolicy":"none"}}"#)
                 } else if line.contains("deviceselftest.cgi") {
-                    ("200 OK", r#"{"apiVersion":"1.0","method":"runSelfTest","data":{"testResult":"selftest-passed"}}"#)
+                    ("200 OK", r#"{"apiVersion":"1.0","method":"runDeviceSelfTest","data":{"testResult":"selftest-passed"}}"#)
                 } else if line.contains("pwdgrp.cgi") {
                     ("200 OK", "Created account root.")
                 } else if line.contains("basicdeviceinfo.cgi") && login_works {

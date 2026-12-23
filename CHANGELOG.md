@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.38.1
+
+Two fixes found on AXIS OS 12.11 (#124).
+
+- `enroll --selftest` and `selftest` called a method that does not exist (`runSelfTest`); it is `runDeviceSelfTest`. A camera that answers "method not supported" now gives `NOT_SUPPORTED`.
+- `net set --dns1/--dns2` wrote the read-only `root.Network.Resolver.NameServer1/2`; they now write `root.Network.DNSServer1/2`.
+- A parameter the camera refuses to write is reported as `PARAM_REFUSED`, not as wrong credentials.
+
 ## v0.38.0
 
 Passwords in one protected place, a CLI that is safe to script, and errors a program can read (#119). **This release has breaking changes and no compatibility aliases.** Read the migration section first.

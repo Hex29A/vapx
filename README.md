@@ -924,6 +924,7 @@ For scripts, CI and AI agents (see also [MCP server](#mcp-server)):
 | `CAMERA_EXISTS` | 2 | `vapx add` for a camera that is already configured. |
 | `AUTH_FAILED` | 3 | The camera refused the login. |
 | `NOT_SUPPORTED` | 4 | `reason` is `camera` (this model or firmware cannot do it) or `vapx` (not implemented in vapx yet). |
+| `PARAM_REFUSED` | 1 | The camera accepted the login but would not write a parameter (read-only, or the account lacks the rights). |
 | `UNREACHABLE` | 5 | No connection or no answer in time. |
 | `MIGRATION_REQUIRED`, `SECRETS_PERMISSIONS`, `CONFIG_NOT_FOUND`, ... | 1 | Setup problems; the message says how to fix them. |
 
