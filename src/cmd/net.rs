@@ -153,10 +153,10 @@ impl NetSetCmd {
             assignments.push(("root.Network.DefaultRouter".into(), gw));
         }
         if let Some(dns1) = self.dns1 {
-            assignments.push(("root.Network.Resolver.NameServer1".into(), dns1));
+            assignments.push(("root.Network.DNSServer1".into(), dns1));
         }
         if let Some(dns2) = self.dns2 {
-            assignments.push(("root.Network.Resolver.NameServer2".into(), dns2));
+            assignments.push(("root.Network.DNSServer2".into(), dns2));
         }
         if let Some(hostname) = self.hostname {
             assignments.push(("root.Network.HostName".into(), hostname));
