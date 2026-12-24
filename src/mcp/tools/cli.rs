@@ -13,7 +13,7 @@ use anyhow::{anyhow, bail, Context};
 use serde_json::{json, Map, Value};
 
 use super::write::{exports_dir, safe_filename};
-use super::{text_out, untrusted, json_out, Args, Handler, Out};
+use super::{camera_json, local_json, text_out, untrusted, Args, Handler, Out};
 use crate::fsutil::write_private;
 use crate::cmd::{audit, fw, health, param_to_json};
 use crate::mcp::camera::{self, Cam};
@@ -55,7 +55,7 @@ pub fn handlers() -> Vec<(&'static str, Handler)> {
 
 fn on_camera(args: &Args, f: impl FnOnce(&Cam) -> anyhow::Result<Value>) -> anyhow::Result<Vec<Out>> {
     let cam = args.camera()?;
-    Ok(json_out(&f(&cam)?))
+    Ok(camera_json(&cam.id, &f(&cam)?))
 }
 
 // ---- firmware ----
@@ -78,7 +78,7 @@ fn firmware_check(args: &Args) -> anyhow::Result<Vec<Out>> {
         }
         _ => bail!("give either expected_version or compare_to"),
     };
-    Ok(json_out(&result))
+    Ok(camera_json(&cam.id, &result))
 }
 
 /// Largest firmware file accepted (current Axis images are a few hundred MB).
@@ -134,7 +134,7 @@ fn firmware_upgrade(args: &Args) -> anyhow::Result<Vec<Out>> {
         verified = json!(done.verified);
         active_version = json!(done.active_version);
     }
-    Ok(json_out(&json!({
+    Ok(camera_json(&cam.id, &json!({
         "previousVersion": old_version,
         "newVersion": new_version,
         "activeVersion": active_version,
@@ -204,7 +204,7 @@ fn param_set(args: &Args) -> anyhow::Result<Vec<Out>> {
     let cam = args.camera()?;
     let refs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     let reply = params::update(&cam.client, &refs)?;
-    Ok(json_out(&json!({"updated": pairs.len(), "result": reply.trim()})))
+    Ok(camera_json(&cam.id, &json!({"updated": pairs.len(), "result": reply.trim()})))
 }
 
 const SENSOR_GROUP: &str = "root.ImageSource.I0.Sensor";
@@ -230,7 +230,7 @@ fn imaging_set(args: &Args) -> anyhow::Result<Vec<Out>> {
     }
     let refs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     let reply = params::update(&cam.client, &refs)?;
-    Ok(json_out(&json!({"updated": pairs.len(), "result": reply.trim()})))
+    Ok(camera_json(&cam.id, &json!({"updated": pairs.len(), "result": reply.trim()})))
 }
 
 // ---- fleet ----
@@ -267,7 +267,7 @@ fn fleet_health(args: &Args) -> anyhow::Result<Vec<Out>> {
             Err(e) => json!({"camera": name, "status": "unreachable", "error": e.to_string()}),
         }
     });
-    Ok(json_out(&json!({"summary": health::summarize(&results), "cameras": results})))
+    Ok(camera_json("several", &json!({"summary": health::summarize(&results), "cameras": results})))
 }
 
 fn security_audit(args: &Args) -> anyhow::Result<Vec<Out>> {
@@ -281,9 +281,9 @@ fn security_audit(args: &Args) -> anyhow::Result<Vec<Out>> {
         Err(e) => json!({"host": name, "error": e.to_string()}),
     };
     if one.is_some() {
-        return Ok(json_out(&audit_one(&names[0])));
+        return Ok(camera_json(&names[0], &audit_one(&names[0])));
     }
-    Ok(json_out(&json!({"cameras": for_each_camera(&names, audit_one)})))
+    Ok(camera_json("several", &json!({"cameras": for_each_camera(&names, audit_one)})))
 }
 
 // ---- backup and diff ----
@@ -298,7 +298,7 @@ fn backup_params(args: &Args) -> anyhow::Result<Vec<Out>> {
     std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
     let path = dir.join(&filename);
     write_private(&path, serde_json::to_string_pretty(&map)?.as_bytes())?;
-    Ok(json_out(&json!({"path": path.display().to_string(), "parameters": map.len()})))
+    Ok(local_json(&json!({"path": path.display().to_string(), "parameters": map.len()})))
 }
 
 const MAX_DIFFS: usize = 500;
@@ -315,7 +315,7 @@ fn diff_params(args: &Args) -> anyhow::Result<Vec<Out>> {
     for d in &mut diffs {
         params::redact_diff(d, a, b);
     }
-    Ok(json_out(&json!({
+    Ok(camera_json("several", &json!({
         "camera_a": a, "camera_b": b, "total_diffs": total, "truncated": total > MAX_DIFFS, "diffs": diffs,
     })))
 }
@@ -343,7 +343,7 @@ fn stream_urls(args: &Args) -> anyhow::Result<Vec<Out>> {
     let cam = args.camera()?;
     let o = streamurl::StreamOpts { channel, resolution, codec, fps, stream_profile };
     let (https, port) = (cam.creds.https, cam.creds.port);
-    Ok(json_out(&json!({
+    Ok(local_json(&json!({
         "rtsp": streamurl::rtsp(&cam.host, None, &o),
         "mjpeg": streamurl::mjpeg(https, &cam.host, port, None, &o),
         "snapshot": streamurl::snapshot(https, &cam.host, port, None, &o),
@@ -438,7 +438,7 @@ fn install_application(args: &Args) -> anyhow::Result<Vec<Out>> {
         dry_run,
     };
     let cam = args.camera_for_firmware()?;
-    Ok(json_out(&acap_install::install(&cam.client, &loaded, opts)?))
+    Ok(camera_json(&cam.id, &acap_install::install(&cam.client, &loaded, opts)?))
 }
 
 // ---- O3C ----
