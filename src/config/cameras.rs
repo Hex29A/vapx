@@ -332,10 +332,10 @@ defaults:
 
 cameras:
   testcam:
-    host: 192.168.1.100
+    host: 192.0.2.100
     pass: "secret"
   othercam:
-    host: 192.168.1.101
+    host: 192.0.2.101
     user: admin
     pass: "other"
     https: true
@@ -347,7 +347,7 @@ groups:
 "#;
         let config: CamerasConfig = serde_yaml::from_str(yaml).unwrap();
         assert_eq!(config.cameras.len(), 2);
-        assert_eq!(config.cameras["testcam"].host, "192.168.1.100");
+        assert_eq!(config.cameras["testcam"].host, "192.0.2.100");
         assert_eq!(config.effective_user(&config.cameras["testcam"]), Some("root".into()));
         assert_eq!(config.effective_user(&config.cameras["othercam"]), Some("admin".into()));
         assert!(!config.effective_https(&config.cameras["testcam"]));
@@ -360,12 +360,12 @@ groups:
         let yaml = r#"
 cameras:
   mycam:
-    host: 10.0.0.5
+    host: 192.0.2.5
     pass: "pw"
 "#;
         let config: CamerasConfig = serde_yaml::from_str(yaml).unwrap();
         assert!(config.find("mycam").is_some());
-        assert!(config.find("10.0.0.5").is_some());
+        assert!(config.find("192.0.2.5").is_some());
         assert!(config.find("unknown").is_none());
     }
 
@@ -374,7 +374,7 @@ cameras:
         let yaml = r#"
 cameras:
   mycam:
-    host: 10.0.0.5
+    host: 192.0.2.5
     pass: "pw"
 "#;
         let config: CamerasConfig = serde_yaml::from_str(yaml).unwrap();
@@ -389,10 +389,10 @@ defaults:
   verify_ssl: false
 cameras:
   mycam:
-    host: 10.0.0.5
+    host: 192.0.2.5
     pass: "pw"
   override:
-    host: 10.0.0.6
+    host: 192.0.2.6
     pass: "pw"
     verify_ssl: true
 "#;

@@ -464,7 +464,7 @@ CLI hardening from a review of the command-line side (#101).
 - **`storage recordings`**: Add `maxnumberofrecordings=1000` parameter so all recordings are returned, not just one. New `--max <N>` flag to control the limit.
 
 ### Changed
-- **`info`**: Replace useless `WebURL` (always "https://www.axis.com") with `DeviceURL` showing the actual camera URL (e.g. `"http://192.168.7.10"`).
+- **`info`**: Replace useless `WebURL` (always "https://www.axis.com") with `DeviceURL` showing the actual camera URL (e.g. `"http://192.0.2.10"`).
 
 ## v0.16.0
 

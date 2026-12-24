@@ -550,13 +550,13 @@ fn export_recording(args: &Args) -> anyhow::Result<Vec<Out>> {
     let default_name = format!("{recording}.mkv");
     let filename = safe_filename(args.opt_str("filename")?.filter(|f| !f.is_empty()).unwrap_or(&default_name))?;
     let cam = args.camera()?;
-    let bytes = storage::export_recording(&cam.client, recording, disk, start, stop)?;
+    let mut recorded = storage::export_recording(&cam.client, recording, disk, start, stop)?;
     let dir = exports_dir();
     std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
     let path = dir.join(filename);
     // A recording is camera footage: readable by its owner only.
-    crate::fsutil::write_private(&path, &bytes)?;
-    Ok(json_out(&json!({"path": path.display().to_string(), "size_bytes": bytes.len()})))
+    let size = crate::fsutil::write_private_from(&path, &mut recorded)?;
+    Ok(json_out(&json!({"path": path.display().to_string(), "size_bytes": size})))
 }
 
 fn reboot_camera(args: &Args) -> anyhow::Result<Vec<Out>> {

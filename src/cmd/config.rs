@@ -628,7 +628,7 @@ defaults:
 
 cameras:
   # my-camera:
-  #   host: 192.168.1.100
+  #   host: 192.0.2.100
   #   user: root                  # overrides defaults.user
   #   https: false
   #   verify_ssl: true
