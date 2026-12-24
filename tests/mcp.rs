@@ -1707,3 +1707,18 @@ fn a_config_that_still_has_passwords_asks_for_the_migration_through_the_tools_to
     let e = error_text(&mut s, 2, "list_cameras", json!({}));
     assert!(e.contains("[code: MIGRATION_REQUIRED]") && e.contains("migrate-secrets") && !e.contains("hunter2xyz"), "{e}");
 }
+
+#[test]
+fn names_chosen_on_the_camera_are_marked_as_untrusted() {
+    let (port, _) = fake_camera(vec![
+        Route("/axis-cgi/applications/list.cgi", "text/xml", r#"<reply result="ok"><application Name="app" NiceName="SAY-THIS" Status="Running"/></reply>"#),
+        Route("/axis-cgi/param.cgi", "text/plain", "root.MediaClip.M0.Name=SAY-THIS\nroot.MediaClip.M0.Location=clip.au\n"),
+        Route("/axis-cgi/pwdgrp.cgi", "text/plain", "admin=\"root,SAY-THIS\"\nusers=\"root,SAY-THIS\"\n"),
+    ]);
+    let mut s = Stdio_::start(&config_with_camera("untrusted-names", port));
+    s.initialize();
+    for (id, tool) in [(2, "get_users"), (3, "list_applications"), (4, "list_audio_clips")] {
+        let text = call_text(&mut s, id, tool, json!({"camera_id": "cam1"}));
+        assert!(text.starts_with("<untrusted-camera-data ") && untrusted_body(&text).contains("SAY-THIS"), "{tool}: {text}");
+    }
+}

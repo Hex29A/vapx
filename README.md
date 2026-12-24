@@ -712,7 +712,7 @@ The `confirm` argument of the dangerous tools is filled in by the calling model,
 - **Allowlist.** `--allow tool1,tool2` (or `VAPX_MCP_ALLOW`) offers only those tools, if the mode also permits them. A name that is not a tool stops the server at start-up, and a tool the mode shuts out is reported as a warning.
 - **`confirm`.** `reboot_camera`, `activate_siren` and `set_io_port` run only with `confirm: true`, like the firmware and disk tools. A siren runs for at most 120 seconds, 30 if the call gives no duration.
 - **Outputs.** `allow_io_ports` in a camera's entry in `cameras.yaml` (for example `allow_io_ports: ["0"]`) lists the only ports `set_io_port` may switch on that camera. Without it any port can be switched.
-- **Untrusted text.** What the camera itself controls (`get_system_log`, `get_audit_log`, `list_overlays`, `poll_events`) comes wrapped in an `<untrusted-camera-data id="...">` marker that says it is data and not instructions, and is cut at 20 000 characters. The marker carries a random id, so the text cannot close it early.
+- **Untrusted text.** What the camera itself controls (`get_system_log`, `get_audit_log`, `list_overlays`, `poll_events`, `get_aoa_config`, and the account, application and clip names from `get_users`, `list_applications` and `list_audio_clips`) comes wrapped in an `<untrusted-camera-data id="...">` marker that says it is data and not instructions, and is cut at 20 000 characters. The marker carries a random id, so the text cannot close it early.
 
 ### Client configuration: stdio
 
