@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.40.0
+
+Follow-ups to the review in v0.39.0 (#126). **One change can break existing use.**
+
+### Breaking changes
+- MCP: `get_users`, `list_applications` and `list_audio_clips` wrap their answers in the untrusted-data marker, so the text is no longer bare JSON.
+
+### Fixed
+- MCP: these account, application and clip names are marked as data, not instructions.
+- MCP: `export_recording` streams to disk instead of reading the whole recording into memory, and a failed download leaves no partial file.
+
+### Internal
+- CI pins actions to commits, builds `cross` from a fixed commit and checks the gitleaks download.
+- Examples and test data use documentation addresses (RFC 5737).
+
 ## v0.39.0
 
 Fixes from a security and code review (#126). **Three changes can break existing use.**
