@@ -748,7 +748,7 @@ The endpoint is `http://127.0.0.1:8080/mcp` (Streamable HTTP, no SSE). Every req
 }
 ```
 
-- The server refuses to start without `VAPX_MCP_TOKEN`; `--insecure-no-auth` switches authentication off and is only for a trusted loopback setup. Tokens are compared in constant time.
+- The server refuses to start without `VAPX_MCP_TOKEN`; `--insecure-no-auth` switches authentication off and is refused unless `--bind` is a loopback address. Tokens are compared in constant time.
 - `--bind` is required: there is no default address, and nothing listens on all interfaces unless you pass `0.0.0.0` yourself.
 - Requests are accepted for the bind address, `localhost` and `127.0.0.1`. If clients reach the server by another name, add it with `--allowed-host <name>` (repeatable).
 - The connection is plain HTTP. Put a TLS-terminating proxy in front, or keep it on loopback or a private network.
