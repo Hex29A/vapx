@@ -109,7 +109,7 @@ pub fn set_mode(client: &VapixClient, mode: Mode) -> anyhow::Result<Value> {
     params::update(client, &[(ENABLED, mode.param_value())])?;
     let after = status(client)?;
     if after["mode"] != json!(mode.name()) {
-        bail!("the camera reports mode {} after setting {}", after["enabledParam"], mode.name());
+        return Err(crate::error::Quoting::new("the camera reports mode ").camera(&after["enabledParam"]).own(format!(" after setting {}", mode.name())).into());
     }
     Ok(json!({"before": before["mode"], "after": after["mode"]}))
 }

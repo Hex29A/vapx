@@ -1,4 +1,3 @@
-use anyhow::bail;
 
 use crate::vapix::client::VapixClient;
 
@@ -18,7 +17,7 @@ pub fn control(client: &VapixClient, action: &str, package: &str) -> anyhow::Res
     if trimmed == "OK" {
         Ok(trimmed)
     } else {
-        bail!("ACAP control error: {}", trimmed)
+        Err(crate::error::Quoting::new("ACAP control error: ").camera(trimmed).into())
     }
 }
 

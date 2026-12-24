@@ -176,9 +176,9 @@ pub fn choose<'a>(packages: &'a [Package], arch: &str) -> anyhow::Result<&'a Pac
         (0, 1) => Ok(fitting[0]),
         (0, 0) => {
             let have: Vec<String> = packages.iter().map(|p| format!("{} ({})", p.source, if p.arch.is_empty() { "all" } else { &p.arch })).collect();
-            bail!("no package fits this camera's architecture {}: {}", if arch.is_empty() { "(unknown)" } else { arch }, have.join(", "))
+            Err(crate::error::Quoting::new("no package fits this camera's architecture ").camera(if arch.is_empty() { "(unknown)" } else { arch }).own(format!(": {}", have.join(", "))).into())
         }
-        _ => bail!("more than one package fits architecture {arch}; give only one per architecture"),
+        _ => Err(crate::error::Quoting::new("more than one package fits architecture ").camera(arch).own("; give only one per architecture").into()),
     }
 }
 
@@ -213,7 +213,7 @@ pub fn upload(client: &VapixClient, data: &[u8], filename: &str) -> anyhow::Resu
     if let Some(code) = t.strip_prefix("Error:").map(str::trim) {
         bail!("{}", upload_error(code));
     }
-    bail!("unexpected answer from upload.cgi: {}", t.chars().take(200).collect::<String>())
+    Err(crate::error::Quoting::new("unexpected answer from upload.cgi: ").camera(t.chars().take(200).collect::<String>()).into())
 }
 
 pub fn find_app(client: &VapixClient, name: &str) -> anyhow::Result<Option<AcapApp>> {
@@ -242,7 +242,7 @@ fn check_license_answer(text: &str) -> anyhow::Result<()> {
     if let Some(code) = t.strip_prefix("Error:").map(str::trim) {
         bail!("the camera refused (error {code}): {}", license_error(code));
     }
-    bail!("unexpected answer from license.cgi: {}", t.chars().take(200).collect::<String>())
+    Err(crate::error::Quoting::new("unexpected answer from license.cgi: ").camera(t.chars().take(200).collect::<String>()).into())
 }
 
 /// Install a license key file for an installed application.
@@ -268,7 +268,7 @@ fn config_value(xml: &str) -> anyhow::Result<Option<String>> {
     let reply = doc.descendants().find(|n| n.has_tag_name("reply"));
     if reply.and_then(|r| r.attribute("result")) == Some("error") {
         let msg = doc.descendants().find(|n| n.has_tag_name("error")).and_then(|e| e.attribute("message")).unwrap_or("unknown error");
-        bail!("config.cgi: {msg}");
+        return Err(crate::error::Quoting::new("config.cgi: ").camera(msg).into());
     }
     Ok(doc.descendants().find(|n| n.has_tag_name("param")).and_then(|p| p.attribute("value")).map(str::to_string))
 }
@@ -369,12 +369,13 @@ pub fn install(client: &VapixClient, loaded: &[Loaded], opts: Options) -> anyhow
         bail!("{} is not installed on this camera, so there is nothing to upgrade; use `vapx acap install`", pkg.name);
     }
     if plan == Plan::Downgrade && !opts.allow_downgrade {
-        bail!(
-            "{} {} is installed and the package is the older {}. The camera would install it anyway (it keeps the app's data); run again with --allow-downgrade to do so",
-            pkg.name,
-            installed_version.as_deref().unwrap_or("?"),
-            pkg.version
-        );
+        return Err(crate::error::Quoting::new(format!("{} ", pkg.name))
+            .camera(installed_version.as_deref().unwrap_or("?"))
+            .own(format!(
+                " is installed and the package is the older {}. The camera would install it anyway (it keeps the app's data); run again with --allow-downgrade to do so",
+                pkg.version
+            ))
+            .into());
     }
     let mut out = json!({
         "cameraArchitecture": if arch.is_empty() { Value::Null } else { json!(arch) },
@@ -390,7 +391,7 @@ pub fn install(client: &VapixClient, loaded: &[Loaded], opts: Options) -> anyhow
     upload(client, &chosen.data, &chosen.filename)?;
     let mut after = find_app(client, &pkg.name)?.with_context(|| format!("the camera accepted the package but does not list {}", pkg.name))?;
     if !pkg.version.is_empty() && compare_versions(&after.version, &pkg.version) != Ordering::Equal {
-        bail!("the camera lists {} {} after installing {}", pkg.name, after.version, pkg.version);
+        return Err(crate::error::Quoting::new(format!("the camera lists {} ", pkg.name)).camera(&after.version).own(format!(" after installing {}", pkg.version)).into());
     }
     let mut started = false;
     if opts.start && !after.status.eq_ignore_ascii_case("running") {

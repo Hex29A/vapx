@@ -61,6 +61,7 @@ async fn run_bounded<T: Send + 'static>(limit: Duration, f: impl FnOnce() -> T +
 /// Run a tool and turn failures into an error result with `Error: …` text,
 /// as the Python server did.
 pub fn run_tool(registry: &Registry, name: &str, args: Args) -> Vec<ContentBlock> {
+    let camera = args.0.get("camera_id").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
     let result = match registry.handler(name) {
         Some(handler) => registry
             .permit(name)
@@ -71,7 +72,7 @@ pub fn run_tool(registry: &Registry, name: &str, args: Args) -> Vec<ContentBlock
     };
     match result {
         Ok(out) => out.into_iter().map(to_block).collect(),
-        Err(e) => vec![ContentBlock::text(format!("Error: {}", crate::error::classify(&e).to_tool_text()))],
+        Err(e) => vec![ContentBlock::text(format!("Error: {}", super::tools::error_text(&camera, &e, &crate::error::classify(&e).to_tool_text())))],
     }
 }
 

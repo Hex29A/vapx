@@ -1,4 +1,3 @@
-use anyhow::bail;
 
 use crate::vapix::client::VapixClient;
 
@@ -187,7 +186,7 @@ pub fn is_web_access_group(name: &str) -> bool {
 /// pwdgrp.cgi answers 200 with an "Error:" body on failure.
 fn check_error(text: &str) -> anyhow::Result<()> {
     if text.contains("Error:") {
-        bail!("pwdgrp.cgi: {}", text.trim());
+        return Err(crate::error::Quoting::new("pwdgrp.cgi: ").camera(text.trim()).into());
     }
     Ok(())
 }

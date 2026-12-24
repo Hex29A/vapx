@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- MCP: text a camera wrote inside an error message is marked as untrusted data. The wording from vapx stays outside the marker, and command line output is unchanged.
+
 ## v0.41.0
 
 Follow-up to the review in v0.39.0 (#126). **One change can break existing use.**

@@ -1,4 +1,3 @@
-use anyhow::bail;
 
 use crate::vapix::client::VapixClient;
 
@@ -7,7 +6,7 @@ pub fn get_config(client: &VapixClient) -> anyhow::Result<String> {
     let params = [("action", "list"), ("group", "root.Time")];
     let text = client.get_text("/axis-cgi/param.cgi", &params)?;
     if text.starts_with("# Error:") {
-        bail!("param.cgi: {}", text.trim());
+        return Err(crate::error::Quoting::new("param.cgi: ").camera(text.trim()).into());
     }
     Ok(text)
 }
@@ -18,7 +17,7 @@ pub fn set_params(client: &VapixClient, assignments: &[(&str, &str)]) -> anyhow:
     params.extend_from_slice(assignments);
     let text = client.get_text("/axis-cgi/param.cgi", &params)?;
     if text.starts_with("# Error:") || text.contains("Error:") {
-        bail!("param.cgi: {}", text.trim());
+        return Err(crate::error::Quoting::new("param.cgi: ").camera(text.trim()).into());
     }
     Ok(text)
 }

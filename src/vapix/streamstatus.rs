@@ -125,7 +125,7 @@ fn get_stream_status_from_params(client: &VapixClient) -> anyhow::Result<Value> 
         &[("action", "list"), ("group", "root.Image.I0.Stream")],
     )?;
     if text.starts_with("# Error:") {
-        anyhow::bail!("Stream status not available on this camera: {}. Use 'vapx discover' to check supported APIs.", text.trim());
+        return Err(crate::error::Quoting::new("Stream status not available on this camera: ").camera(text.trim()).own(". Use 'vapx discover' to check supported APIs.").into());
     }
 
     let mut cfg = serde_json::Map::new();

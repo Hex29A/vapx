@@ -8,7 +8,7 @@ use anyhow::{anyhow, bail, Context};
 use base64::Engine;
 use serde_json::{json, Map, Value};
 
-use super::{camera_json, local_json, require_confirm, text_out, untrusted, Args, Handler, Out};
+use super::{camera_json, error_text, local_json, require_confirm, text_out, untrusted, Args, Handler, Out};
 use crate::mcp::camera;
 use crate::vapix::{
     analyticsmetadata, applications, audio, audio_clip, capturemode, clearview, daynight, events, geolocation,
@@ -517,7 +517,7 @@ fn snapshot_all(args: &Args) -> anyhow::Result<Vec<Out>> {
                             Out::Text(format!("--- {id} ({id}) ---")),
                             Out::Image(base64::engine::general_purpose::STANDARD.encode(bytes), "image/jpeg"),
                         ],
-                        Err(e) => vec![Out::Text(format!("--- {id} ({id}): Error: {e} ---"))],
+                        Err(e) => vec![Out::Text(format!("--- {id} ({id}): Error: {} ---", error_text(id, &e, &e.to_string())))],
                     }
                 })
             })

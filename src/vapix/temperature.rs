@@ -12,7 +12,7 @@ pub fn get_sensors(client: &VapixClient) -> anyhow::Result<String> {
     match resp {
         Ok(text) => {
             if text.starts_with("# Error:") || text.contains("Error:") {
-                bail!("temperaturecontrol.cgi: {}", text.trim());
+                return Err(crate::error::Quoting::new("temperaturecontrol.cgi: ").camera(text.trim()).into());
             }
             Ok(text)
         }

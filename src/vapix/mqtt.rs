@@ -75,13 +75,15 @@ fn event_call(client: &VapixClient, method: &str, params: Option<&Value>) -> any
         Some(v) if !v.is_empty() => format!(" The camera lists {}.", v.join(", ")),
         _ => String::new(),
     };
-    anyhow::bail!(
-        "The MQTT event bridge on this camera does not accept an API version vapx supports \
-         (tried {}).{} ({})",
-        tried.join(", "),
-        listed,
-        first
-    )
+    Err(crate::error::Quoting::new(format!(
+        "The MQTT event bridge on this camera does not accept an API version vapx supports (tried {}).",
+        tried.join(", ")
+    ))
+    .camera(listed)
+    .own(" (")
+    .cause(&first)
+    .own(")")
+    .into())
 }
 
 /// The versions `event.cgi` lists through `getSupportedVersions`, or `None`
