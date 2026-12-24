@@ -101,9 +101,9 @@ Every command has `--help` with examples, and `--help` never runs anything. A mi
 **Passwords are never a command-line value.** Stored cameras keep theirs in the secrets file (see [Secrets](#secrets)). For a camera that is not stored: `--password-stdin`, `--password-file <file>` (mode 0600) or `VAPX_PASS`.
 
 ```sh
-vapx add 192.168.1.100                 # connect, name it from model and serial, save camera and password
+vapx add 192.0.2.100                   # connect, name it from model and serial, save camera and password
 vapx info entrance                     # from now on by name
-printf '%s\n' "$PW" | vapx info 192.168.1.100 -u root --password-stdin   # a camera you do not store
+printf '%s\n' "$PW" | vapx info 192.0.2.100 -u root --password-stdin     # a camera you do not store
 ```
 
 ### Commands
@@ -165,139 +165,139 @@ printf '%s\n' "$PW" | vapx info 192.168.1.100 -u root --password-stdin   # a cam
 
 ```sh
 # Get device info as JSON
-vapx info 192.168.1.100 -u root
+vapx info 192.0.2.100 -u root
 
 # Plain text output
-vapx info 192.168.1.100 -u root --plain
+vapx info 192.0.2.100 -u root --plain
 
 # Specific properties only
-vapx info 192.168.1.100 -u root --props Brand,Version,Architecture
+vapx info 192.0.2.100 -u root --props Brand,Version,Architecture
 
 # Take a snapshot
-vapx snap 192.168.1.100 -u root -o photo.jpg
-vapx snap 192.168.1.100 -u root --resolution 1920x1080 --compression 25
+vapx snap 192.0.2.100 -u root -o photo.jpg
+vapx snap 192.0.2.100 -u root --resolution 1920x1080 --compression 25
 
 # Check firmware status
-vapx fw 192.168.1.100 -u root
-vapx fw 192.168.1.100 -u root --plain
+vapx fw 192.0.2.100 -u root
+vapx fw 192.0.2.100 -u root --plain
 
 # List installed ACAP applications
-vapx acap list 192.168.1.100 -u root
-vapx acap list 192.168.1.100 -u root --plain
+vapx acap list 192.0.2.100 -u root
+vapx acap list 192.0.2.100 -u root --plain
 
 # Control ACAP applications (package name is positional)
-vapx acap start 192.168.1.100 vdo_larod -u root
-vapx acap stop 192.168.1.100 vdo_larod -u root
-vapx acap restart 192.168.1.100 vdo_larod -u root
-vapx acap remove 192.168.1.100 vdo_larod -u root
+vapx acap start 192.0.2.100 vdo_larod -u root
+vapx acap stop 192.0.2.100 vdo_larod -u root
+vapx acap restart 192.0.2.100 vdo_larod -u root
+vapx acap remove 192.0.2.100 vdo_larod -u root
 
 # Install or upgrade ACAP applications from a .eap (a file or an https URL)
-vapx acap install 192.168.1.100 --eap app.eap --dry-run    # says: install, upgrade 1.2 -> 1.3, reinstall or downgrade
-vapx acap install 192.168.1.100 --eap app.eap --start      # install, check the listed version, start it
-vapx acap upgrade 192.168.1.100 --eap app.eap              # only if it is already installed
-vapx acap install 192.168.1.100 --eap old.eap --allow-downgrade   # the camera allows downgrades; vapx asks for this flag
+vapx acap install 192.0.2.100 --eap app.eap --dry-run      # says: install, upgrade 1.2 -> 1.3, reinstall or downgrade
+vapx acap install 192.0.2.100 --eap app.eap --start        # install, check the listed version, start it
+vapx acap upgrade 192.0.2.100 --eap app.eap                # only if it is already installed
+vapx acap install 192.0.2.100 --eap old.eap --allow-downgrade     # the camera allows downgrades; vapx asks for this flag
 vapx batch building_a acap upgrade --eap app_aarch64.eap --eap app_armv7hf.eap   # each camera gets its architecture
-vapx acap license 192.168.1.100 --app myapp --key license.xml     # or --remove
-vapx acap unsigned 192.168.1.100 status                    # AllowUnsigned: refused by default from AXIS OS 12
-vapx acap unsigned 192.168.1.100 on --yes                  # allow unsigned apps (off to refuse them again)
+vapx acap license 192.0.2.100 --app myapp --key license.xml       # or --remove
+vapx acap unsigned 192.0.2.100 status                      # AllowUnsigned: refused by default from AXIS OS 12
+vapx acap unsigned 192.0.2.100 on --yes                    # allow unsigned apps (off to refuse them again)
 
 # PTZ control
-vapx ptz move 192.168.1.100 home -u root
-vapx ptz goto 192.168.1.100 --pan 90.0 --tilt -20.0 --zoom 5000 -u root
-vapx ptz goto 192.168.1.100 --rpan 10.0 --speed 50 -u root
-vapx ptz preset 192.168.1.100 "Door" -u root
-vapx ptz query 192.168.1.100 position -u root
-vapx ptz query 192.168.1.100 limits --plain -u root
-vapx ptz info 192.168.1.100 -u root
+vapx ptz move 192.0.2.100 home -u root
+vapx ptz goto 192.0.2.100 --pan 90.0 --tilt -20.0 --zoom 5000 -u root
+vapx ptz goto 192.0.2.100 --rpan 10.0 --speed 50 -u root
+vapx ptz preset 192.0.2.100 "Door" -u root
+vapx ptz query 192.0.2.100 position -u root
+vapx ptz query 192.0.2.100 limits --plain -u root
+vapx ptz info 192.0.2.100 -u root
 
 # Parameter management
-vapx param list 192.168.1.100 --group root.Brand -u root
-vapx param get 192.168.1.100 root.Brand.Brand -u root
-vapx param set 192.168.1.100 root.Network.HostName=myaxis -u root
+vapx param list 192.0.2.100 --group root.Brand -u root
+vapx param get 192.0.2.100 root.Brand.Brand -u root
+vapx param set 192.0.2.100 root.Network.HostName=myaxis -u root
 
 # User management
-vapx user list 192.168.1.100 -u root
-vapx user add 192.168.1.100 --name viewer1 --role viewer -u root   # asks for the new password in a terminal
-vapx user add 192.168.1.100 --name op1 --pwd-env OP1_PWD --role operator --ptz -u root
-vapx user update 192.168.1.100 --name viewer1 --pwd-file ./newpass -u root   # file mode 0600
-vapx user remove 192.168.1.100 --name viewer1 --dry-run -u root   # what would go, and whether it locks you out
-vapx user remove 192.168.1.100 --name viewer1 --yes -u root
+vapx user list 192.0.2.100 -u root
+vapx user add 192.0.2.100 --name viewer1 --role viewer -u root     # asks for the new password in a terminal
+vapx user add 192.0.2.100 --name op1 --pwd-env OP1_PWD --role operator --ptz -u root
+vapx user update 192.0.2.100 --name viewer1 --pwd-file ./newpass -u root     # file mode 0600
+vapx user remove 192.0.2.100 --name viewer1 --dry-run -u root     # what would go, and whether it locks you out
+vapx user remove 192.0.2.100 --name viewer1 --yes -u root
 # Passwords: --pwd-env VAR, --pwd-file FILE or the prompt keep them out of the process list and the
 # shell history (`--pwd-stdin` too). The same goes for ssh users, pass and enroll.
 # remove refuses the account you log in with and the last admin unless you add --force.
 
 # SSH service and SSH accounts (accounts need AXIS OS 11.5+; `ssh status` shows how the device logs in)
-vapx ssh status 192.168.1.100 -u root
-vapx ssh enable 192.168.1.100 -u root
-vapx ssh users add 192.168.1.100 --name support --pwd-env SUPPORT_PWD -u root
-vapx ssh users passwd 192.168.1.100 --name support --pwd-file ./newpass -u root
-vapx ssh users list 192.168.1.100 -u root
-vapx ssh users remove 192.168.1.100 --name support --yes -u root   # --dry-run shows without removing
-vapx ssh disable 192.168.1.100 -u root
+vapx ssh status 192.0.2.100 -u root
+vapx ssh enable 192.0.2.100 -u root
+vapx ssh users add 192.0.2.100 --name support --pwd-env SUPPORT_PWD -u root
+vapx ssh users passwd 192.0.2.100 --name support --pwd-file ./newpass -u root
+vapx ssh users list 192.0.2.100 -u root
+vapx ssh users remove 192.0.2.100 --name support --yes -u root     # --dry-run shows without removing
+vapx ssh disable 192.0.2.100 -u root
 
 # Use camera name from config
 vapx info entrance
 
 # Temperature sensor readings
-vapx temp 192.168.1.100 -u admin
+vapx temp 192.0.2.100 -u admin
 vapx temp entrance --format table
 
 # Day/night mode
-vapx daynight 192.168.1.100 -u admin
+vapx daynight 192.0.2.100 -u admin
 
 # Image sensor settings
-vapx imaging 192.168.1.100 -u admin
+vapx imaging 192.0.2.100 -u admin
 
 # IR illuminator status
-vapx light 192.168.1.100 -u admin
+vapx light 192.0.2.100 -u admin
 
 # Video motion detection config
-vapx vmd 192.168.1.100 -u admin
+vapx vmd 192.0.2.100 -u admin
 
 # Audio source configuration
-vapx audio 192.168.1.100 -u admin
+vapx audio 192.0.2.100 -u admin
 
 # Audio clip management
-vapx clip list 192.168.1.100 -u admin
-vapx clip play 192.168.1.100 siren -u admin
-vapx clip upload 192.168.1.100 /path/to/alert.wav -u admin
-vapx clip upload 192.168.1.100 /path/to/alert.wav --name warning -u admin
-vapx clip delete 192.168.1.100 siren -u admin
+vapx clip list 192.0.2.100 -u admin
+vapx clip play 192.0.2.100 siren -u admin
+vapx clip upload 192.0.2.100 /path/to/alert.wav -u admin
+vapx clip upload 192.0.2.100 /path/to/alert.wav --name warning -u admin
+vapx clip delete 192.0.2.100 siren -u admin
 
 # MQTT client management
-vapx mqtt status 192.168.1.100 -u admin
-vapx mqtt enable 192.168.1.100 -u admin
-vapx mqtt disable 192.168.1.100 -u admin
-vapx mqtt configure 192.168.1.100 --broker mqtt.example.com --broker-port 1883 -u admin
-vapx mqtt events 192.168.1.100 -u admin
+vapx mqtt status 192.0.2.100 -u admin
+vapx mqtt enable 192.0.2.100 -u admin
+vapx mqtt disable 192.0.2.100 -u admin
+vapx mqtt configure 192.0.2.100 --broker mqtt.example.com --broker-port 1883 -u admin
+vapx mqtt events 192.0.2.100 -u admin
 # Set event publication filters (read-modify-write; only eventFilterList is changed).
 # Axis only starts publishing once at least one filter is set.
-vapx mqtt events 192.168.1.100 --add "tnsaxis:CameraApplicationPlatform/ObjectAnalytics/Device1Scenario1" -u admin
-vapx mqtt events 192.168.1.100 --add "<topic>" --qos 0 --retain none -u admin
-vapx mqtt events 192.168.1.100 --remove "<topic>" -u admin
-vapx mqtt events 192.168.1.100 --clear -u admin
+vapx mqtt events 192.0.2.100 --add "tnsaxis:CameraApplicationPlatform/ObjectAnalytics/Device1Scenario1" -u admin
+vapx mqtt events 192.0.2.100 --add "<topic>" --qos 0 --retain none -u admin
+vapx mqtt events 192.0.2.100 --remove "<topic>" -u admin
+vapx mqtt events 192.0.2.100 --clear -u admin
 
 # Stream status
-vapx streamstatus 192.168.1.100 -u admin
+vapx streamstatus 192.0.2.100 -u admin
 
 # Device self-test (requires preview mode)
-vapx selftest 192.168.1.100 -u admin
+vapx selftest 192.0.2.100 -u admin
 
 # Signed video
-vapx signedvideo status 192.168.1.100 -u admin
-vapx signedvideo enable 192.168.1.100 -u admin
+vapx signedvideo status 192.0.2.100 -u admin
+vapx signedvideo enable 192.0.2.100 -u admin
 
 # ZipStream compression
-vapx zipstream status 192.168.1.100 -u admin
-vapx zipstream set 192.168.1.100 --profile classic --level 1 -u admin
+vapx zipstream status 192.0.2.100 -u admin
+vapx zipstream set 192.0.2.100 --profile classic --level 1 -u admin
 
 # AXIS Object Analytics: which scenario is which, and where its area lies
-vapx aoa list 192.168.1.100 -u admin
-vapx aoa show 192.168.1.100 -u admin > aoa-backup.json
+vapx aoa list 192.0.2.100 -u admin
+vapx aoa show 192.0.2.100 -u admin > aoa-backup.json
 
 # View areas
-vapx viewarea list 192.168.1.100 -u admin
-vapx viewarea get 192.168.1.100 --id 1000001 -u admin
+vapx viewarea list 192.0.2.100 -u admin
+vapx viewarea get 192.0.2.100 --id 1000001 -u admin
 
 # --- enroll: factory-default camera setup ---
 # Verified against AXIS OS 12.11. See the firmware note below before using
@@ -306,14 +306,14 @@ vapx viewarea get 192.168.1.100 --id 1000001 -u admin
 # Enroll a factory-default camera: creates the initial account, verifies the
 # login, derives a name from model and serial, and writes cameras.yaml.
 # The password is generated to match the device's own passphrase policy.
-vapx enroll 192.168.0.90
-vapx enroll 192.168.0.90 --name entrance --to-group site-a
-vapx enroll 192.168.0.90 --dry-run            # plan only, touches nothing
-vapx enroll 192.168.0.90 --out creds.json     # full result to a 0600 file
-vapx enroll 192.168.0.90 --pwd-file ./pwd     # a password of your own (--pwd-env works too); else one is generated
+vapx enroll 192.0.2.90
+vapx enroll 192.0.2.90 --name entrance --to-group site-a
+vapx enroll 192.0.2.90 --dry-run              # plan only, touches nothing
+vapx enroll 192.0.2.90 --out creds.json       # full result to a 0600 file
+vapx enroll 192.0.2.90 --pwd-file ./pwd       # a password of your own (--pwd-env works too); else one is generated
 # If the account is created but the login or the config write then fails, the password is saved in a
 # 0600 file (the --out file, or enroll-<host>.recovery.json in the config directory) and the message names it.
-vapx enroll 192.168.0.90 --selftest           # run the device self-test first (only possible before enrollment)
+vapx enroll 192.0.2.90 --selftest             # run the device self-test first (only possible before enrollment)
 # The password goes to the secrets file (see Secrets), never to cameras.yaml.
 
 # The password is masked in the output by default:
@@ -323,7 +323,7 @@ vapx enroll 192.168.0.90 --selftest           # run the device self-test first (
 
 # Readiness and factory-default state — the one endpoint that needs no login.
 # needsetup=true means the camera has no account yet and can be enrolled.
-vapx systemready 192.168.0.90
+vapx systemready 192.0.2.90
 vapx systemready mycam --until-ready 240      # poll while the camera boots
 
 # Reboot (also `vapx fw reboot`): sent once, --wait reports the time until the camera is back.
@@ -369,89 +369,89 @@ vapx config list
 vapx config init
 
 # Change password
-vapx pass 192.168.1.100 --name root --pwd-env NEW_PWD
+vapx pass 192.0.2.100 --name root --pwd-env NEW_PWD
 
 # Network configuration
-vapx net show 192.168.1.100 -u admin
-vapx net set 192.168.1.100 root.Network.HostName=myaxis -u admin
+vapx net show 192.0.2.100 -u admin
+vapx net set 192.0.2.100 root.Network.HostName=myaxis -u admin
 
 # Time/NTP configuration
-vapx time show 192.168.1.100 -u admin
-vapx time set 192.168.1.100 --ntp-server pool.ntp.org -u admin
+vapx time show 192.0.2.100 -u admin
+vapx time set 192.0.2.100 --ntp-server pool.ntp.org -u admin
 
 # I/O port management
-vapx hw show 192.168.1.100 -u admin
-vapx hw trigger 192.168.1.100 --index 0 --state active -u admin
-vapx hw trigger 192.168.1.100 --index 0 --state inactive -u admin
-vapx hw trigger 192.168.1.100 --index 0 --state active --pulse 500 -u admin
+vapx hw show 192.0.2.100 -u admin
+vapx hw trigger 192.0.2.100 --index 0 --state active -u admin
+vapx hw trigger 192.0.2.100 --index 0 --state inactive -u admin
+vapx hw trigger 192.0.2.100 --index 0 --state active --pulse 500 -u admin
 
 # Stream real-time events via WebSocket
-vapx events 192.168.1.100 -u admin
+vapx events 192.0.2.100 -u admin
 
 # Run a command on multiple cameras in parallel
 vapx batch info cam1 cam2 cam3 -u admin
 vapx batch fw building_a -u admin
 
 # Discover supported APIs
-vapx discover 192.168.1.100 -u admin
+vapx discover 192.0.2.100 -u admin
 
 # Compare parameters between two cameras
-vapx diff 192.168.1.100 192.168.1.101 -u admin
-vapx diff 192.168.1.100 --group-diff building_a -u admin
+vapx diff 192.0.2.100 192.0.2.101 -u admin
+vapx diff 192.0.2.100 --group-diff building_a -u admin
 
 # Backup/restore parameters
-vapx backup save 192.168.1.100 -u admin -o backup.json   # holds every parameter, passwords included: written 0600
-vapx backup restore 192.168.1.100 -u admin -f backup.json --dry-run   # see what would change
-vapx backup restore 192.168.1.100 -u admin -f backup.json --yes       # writing needs --yes (or a yes at the prompt)
+vapx backup save 192.0.2.100 -u admin -o backup.json     # holds every parameter, passwords included: written 0600
+vapx backup restore 192.0.2.100 -u admin -f backup.json --dry-run     # see what would change
+vapx backup restore 192.0.2.100 -u admin -f backup.json --yes         # writing needs --yes (or a yes at the prompt)
 
 # Overlay management
-vapx overlay list 192.168.1.100 -u admin
+vapx overlay list 192.0.2.100 -u admin
 
 # View system/access logs
-vapx log system 192.168.1.100 -u admin
-vapx log access 192.168.1.100 -u admin
+vapx log system 192.0.2.100 -u admin
+vapx log access 192.0.2.100 -u admin
 
 # Generate stream URLs
-vapx stream rtsp 192.168.1.100
-vapx stream mjpeg 192.168.1.100 --resolution 1920x1080
+vapx stream rtsp 192.0.2.100
+vapx stream mjpeg 192.0.2.100 --resolution 1920x1080
 
 # Parameter templates (desired-state config)
-vapx template create 192.168.1.100 --groups root.Network,root.Time -u admin -o template.yaml
-vapx template apply 192.168.1.100 -u admin -f template.yaml --dry-run
-vapx template apply 192.168.1.100 -u admin -f template.yaml --yes
-vapx template diff 192.168.1.100 -u admin -f template.yaml
+vapx template create 192.0.2.100 --groups root.Network,root.Time -u admin -o template.yaml
+vapx template apply 192.0.2.100 -u admin -f template.yaml --dry-run
+vapx template apply 192.0.2.100 -u admin -f template.yaml --yes
+vapx template diff 192.0.2.100 -u admin -f template.yaml
 
 # Security audit
-vapx audit 192.168.1.100 -u admin
-vapx audit 192.168.1.100 -u admin --plain
+vapx audit 192.0.2.100 -u admin
+vapx audit 192.0.2.100 -u admin --plain
 
 # Certificate management
-vapx cert list 192.168.1.100 -u admin
+vapx cert list 192.0.2.100 -u admin
 
 # Watch events from multiple cameras
 vapx watch cam1 cam2 cam3 -u admin
 
 # Action rule management
-vapx rule list 192.168.1.100 -u admin
-vapx rule templates 192.168.1.100 -u admin
+vapx rule list 192.0.2.100 -u admin
+vapx rule templates 192.0.2.100 -u admin
 
 # Storage/SD card management
-vapx storage list 192.168.1.100 -u admin
-vapx storage recordings 192.168.1.100 -u admin
-vapx storage health 192.168.1.100 -u admin
+vapx storage list 192.0.2.100 -u admin
+vapx storage recordings 192.0.2.100 -u admin
+vapx storage health 192.0.2.100 -u admin
 
 # Disk (SD card): status, format, encryption
-vapx disk status 192.168.1.100                  # encryption, file system, health, usage, recordings
-vapx disk format 192.168.1.100                  # dry run: what would be erased
-vapx disk format 192.168.1.100 --yes            # ext4 by default; follows the job until it is done
-vapx disk mount 192.168.1.100                   # and: vapx disk unmount
-vapx disk retention 192.168.1.100               # how long each disk keeps recordings
-vapx disk retention 192.168.1.100 --max-age 0   # no age limit: the oldest go only when the disk is full
-vapx disk retention 192.168.1.100 --disk all --max-age 30 --yes   # a new or shorter limit removes recordings, so --yes
+vapx disk status 192.0.2.100                    # encryption, file system, health, usage, recordings
+vapx disk format 192.0.2.100                    # dry run: what would be erased
+vapx disk format 192.0.2.100 --yes              # ext4 by default; follows the job until it is done
+vapx disk mount 192.0.2.100                     # and: vapx disk unmount
+vapx disk retention 192.0.2.100                 # how long each disk keeps recordings
+vapx disk retention 192.0.2.100 --max-age 0     # no age limit: the oldest go only when the disk is full
+vapx disk retention 192.0.2.100 --disk all --max-age 30 --yes     # a new or shorter limit removes recordings, so --yes
 export VAPX_DISK_PASSPHRASE=...                 # or --passphrase-file <file>; never a command-line value
-vapx disk encrypt 192.168.1.100 on              # dry run
-vapx disk encrypt 192.168.1.100 on --yes        # unmount, switch (the camera formats the card), mount
-vapx disk passphrase 192.168.1.100              # change it: VAPX_DISK_PASSPHRASE is the current one,
+vapx disk encrypt 192.0.2.100 on                # dry run
+vapx disk encrypt 192.0.2.100 on --yes          # unmount, switch (the camera formats the card), mount
+vapx disk passphrase 192.0.2.100                # change it: VAPX_DISK_PASSPHRASE is the current one,
                                                 # VAPX_DISK_NEW_PASSPHRASE the new one; the recordings stay
 vapx batch building_a disk format             # a group: without --yes it shows, per camera, what would be erased
 
@@ -471,10 +471,10 @@ vapx mangen /usr/local/share/man/man1/
 ### O3C (One-Click Cloud Connection)
 
 ```bash
-vapx o3c status 192.168.1.100                  # mode, dispatcher or assigned to a service, proxy
-vapx o3c mode 192.168.1.100 oneclick           # always | oneclick | off (off needs --yes)
-vapx o3c oak 192.168.1.100                     # serial number and owner authentication key
-vapx o3c oak 192.168.1.100 --only-oak          # just the key
+vapx o3c status 192.0.2.100                    # mode, dispatcher or assigned to a service, proxy
+vapx o3c mode 192.0.2.100 oneclick             # always | oneclick | off (off needs --yes)
+vapx o3c oak 192.0.2.100                       # serial number and owner authentication key
+vapx o3c oak 192.0.2.100 --only-oak            # just the key
 vapx batch building_a o3c oak --format csv     # serial and OAK, one row per camera, to register a group
 ```
 
@@ -827,10 +827,10 @@ defaults:
 
 cameras:
   entrance:
-    host: 192.168.1.100
+    host: 192.0.2.100
 
   parking:
-    host: 192.168.1.101
+    host: 192.0.2.101
     user: admin
     https: true
     verify_ssl: true
@@ -877,7 +877,7 @@ parking: another-password
 ```
 
 ```sh
-vapx add 192.168.1.100                   # writes the camera and its password together
+vapx add 192.0.2.100                     # writes the camera and its password together
 vapx config set-secret entrance          # change a stored password (prompt, or --password-stdin / --password-file)
 vapx config get-secret entrance          # whether a password is stored (it is never printed)
 vapx config remove-secret entrance --yes
@@ -934,7 +934,7 @@ For scripts, CI and AI agents (see also [MCP server](#mcp-server)):
 
 ```sh
 export VAPX_NO_INPUT=1
-vapx add 192.168.1.100 --password-file ./pw --name entrance --group site-a
+vapx add 192.0.2.100 --password-file ./pw --name entrance --group site-a
 vapx info entrance
 case $? in 3) echo "wrong password" ;; 5) echo "camera is down" ;; esac
 ```
@@ -1017,7 +1017,7 @@ Binaries are optimized for size: LTO, single codegen unit, stripped, panic=abort
 cargo test --bin vapx
 
 # Full integration tests (requires a reachable camera)
-VAPX_TEST_HOST=192.168.1.100 VAPX_TEST_USER=root VAPX_TEST_PASS=secret cargo test
+VAPX_TEST_HOST=192.0.2.100 VAPX_TEST_USER=root VAPX_TEST_PASS=secret cargo test
 
 # Integration tests skip gracefully if the camera is unreachable
 cargo test --test integration

@@ -810,7 +810,7 @@ mod tests {
     fn cam(name: &str) -> NewCamera {
         NewCamera {
             name: name.to_string(),
-            host: "10.0.0.9".into(),
+            host: "192.0.2.9".into(),
             user: None,
             pass: Some("pw".into()),
             https: false,
@@ -828,7 +828,7 @@ defaults:
 
 cameras:
   # my-camera:
-  #   host: 192.168.1.100
+  #   host: 192.0.2.100
 
 profiles: {}
   # wan:
@@ -852,7 +852,7 @@ groups: {}
         );
         // And the result is valid YAML with the camera present.
         let parsed = parse_config_str(&out).unwrap();
-        assert_eq!(parsed.cameras["newcam"].host, "10.0.0.9");
+        assert_eq!(parsed.cameras["newcam"].host, "192.0.2.9");
     }
 
     #[test]
@@ -925,7 +925,7 @@ groups:
     fn empty_file_gets_a_cameras_section() {
         let out = insert_camera("", &cam("newcam")).unwrap();
         let parsed = parse_config_str(&out).unwrap();
-        assert_eq!(parsed.cameras["newcam"].host, "10.0.0.9");
+        assert_eq!(parsed.cameras["newcam"].host, "192.0.2.9");
     }
 
     #[test]
@@ -1138,11 +1138,11 @@ mod rename_tests {
 cameras:
   # Enrollad 2026-08-17
   p1447-le-000006:
-    host: "10.0.0.1"
+    host: "192.0.2.1"
     pass: "a"
 
   p1447-le-000006-old:
-    host: "10.0.0.2"
+    host: "192.0.2.2"
     pass: "b"
 
 groups:
@@ -1176,7 +1176,7 @@ groups:
         let p = parse_config_str(&out).unwrap();
         assert!(p.cameras.contains_key("p1447-le-000006-old"), "prefix match got renamed");
         assert_eq!(p.groups["site-b"], vec!["p1447-le-000006-old"]);
-        assert_eq!(p.cameras["p1447-le-000006-old"].host, "10.0.0.2");
+        assert_eq!(p.cameras["p1447-le-000006-old"].host, "192.0.2.2");
     }
 
     #[test]
@@ -1185,7 +1185,7 @@ groups:
         assert!(out.contains("# Kameror"));
         assert!(out.contains("# Enrollad 2026-08-17"));
         let p = parse_config_str(&out).unwrap();
-        assert_eq!(p.cameras["entrance"].host, "10.0.0.1");
+        assert_eq!(p.cameras["entrance"].host, "192.0.2.1");
         assert_eq!(p.cameras["entrance"].pass.as_deref(), Some("a"));
     }
 
@@ -1236,10 +1236,10 @@ mod group_remove_tests {
 
     const CFG: &str = r#"cameras:
   a:
-    host: "10.0.0.1"
+    host: "192.0.2.1"
     pass: "x"
   b:
-    host: "10.0.0.2"
+    host: "192.0.2.2"
     pass: "x"
 groups:
   work:
@@ -1475,7 +1475,7 @@ groups:
             &path,
             &NewCamera {
                 name: "tillfallig".into(),
-                host: "10.9.9.9".into(),
+                host: "192.0.2.99".into(),
                 user: None,
                 pass: Some("pw".into()),
                 https: false,
