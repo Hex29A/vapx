@@ -127,4 +127,4 @@ case ":$PATH:" in
 esac
 
 say ""
-say "Next: vapx info <ip> -u root -p <password>   (or vapx --help)"
+say "Next: vapx add <ip> -u root   (or vapx --help)"

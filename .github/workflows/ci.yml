@@ -34,6 +34,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Unit tests
         run: cargo test --bin vapx
+      - name: Install script hint test
+        run: cargo test --test install_scripts
       - name: Broken-pipe regression test
         run: cargo test --test sigpipe
       - name: MCP server tests
