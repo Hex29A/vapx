@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.39.0
+
+Fixes from a security and code review (#126). **Three changes can break existing use.**
+
+### Breaking changes
+- `backup restore` and `template apply` overwrite camera settings, so they now ask for confirmation on a terminal, and fail with `USAGE` elsewhere unless `--yes` is given. `--dry-run` is unchanged.
+- MCP: `configure_mqtt` and `o3c_mode` connect a camera to something outside it and now need mode `all`; a server in mode `write` no longer offers them.
+- MCP: `--insecure-no-auth` is refused unless `--bind` is a loopback address.
+
+### Fixed
+- A failed request no longer prints its query string, which could hold a password.
+- `backup restore --dry-run`, `template apply --dry-run`, `template diff` and `diff` show password parameters as `[redacted]`.
+- MCP: exported recordings are readable by their owner only, and a tool without a class is refused.
+- MCP: the siren notice says that a saved profile has no time limit from this server.
+- The install scripts suggest a command that works, and the README examples for `backup restore` and `template` use the right flag.
+
+### Internal
+- Dependencies with published advisories are updated.
+- CI runs all test files, and builds the macOS binaries on Intel runners.
+
 ## v0.38.1
 
 Two fixes found on AXIS OS 12.11 (#124).
