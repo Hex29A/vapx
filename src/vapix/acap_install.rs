@@ -321,7 +321,7 @@ pub fn load(source: &str) -> anyhow::Result<Loaded> {
         if resp.content_length().is_some_and(|n| n > MAX_PACKAGE_BYTES) {
             bail!("{source} is larger than {} MB", MAX_PACKAGE_BYTES >> 20);
         }
-        let bytes = resp.bytes()?.to_vec();
+        let bytes = resp.bytes().map_err(crate::vapix::auth::without_query)?.to_vec();
         let name = source.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or("app.eap").split('?').next().unwrap_or("app.eap").to_string();
         (bytes, name)
     } else {
