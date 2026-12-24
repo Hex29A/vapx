@@ -47,7 +47,7 @@ pub fn require_confirm(args: &Args, why: &str) -> anyhow::Result<()> {
 const UNTRUSTED_MAX_CHARS: usize = 20_000;
 
 /// Wrap text that the camera (or anyone who can reach it) controls: system and
-/// audit logs, overlay texts, event payloads. It is marked as data, so a client
+/// audit logs, overlay texts, event payloads, account, application and clip names. It is marked as data, so a client
 /// that follows the marker does not treat it as instructions, and cut to a
 /// sane length. The marker carries a random id, so the text cannot close it
 /// early and continue "outside".

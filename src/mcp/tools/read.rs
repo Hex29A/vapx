@@ -61,6 +61,14 @@ fn on_camera(args: &Args, f: impl FnOnce(&Cam) -> anyhow::Result<Value>) -> anyh
     Ok(json_out(&f(&cam)?))
 }
 
+/// Like [`on_camera`], for answers that carry names someone else chose
+/// (accounts, applications, clips): the JSON is marked as untrusted camera data.
+fn marked(args: &Args, what: &str, f: impl FnOnce(&Cam) -> anyhow::Result<Value>) -> anyhow::Result<Vec<Out>> {
+    let cam = args.camera()?;
+    let body = serde_json::to_string_pretty(&f(&cam)?)?;
+    Ok(text_out(untrusted(&cam.id, what, &body)))
+}
+
 fn list_cameras(_args: &Args) -> anyhow::Result<Vec<Out>> {
     Ok(json_out(&camera::list()?))
 }
@@ -156,11 +164,11 @@ fn get_audit_log(args: &Args) -> anyhow::Result<Vec<Out>> {
 }
 
 fn get_users(args: &Args) -> anyhow::Result<Vec<Out>> {
-    on_camera(args, |c| users::get_users(&c.client))
+    marked(args, "user accounts", |c| users::get_users(&c.client))
 }
 
 fn list_applications(args: &Args) -> anyhow::Result<Vec<Out>> {
-    on_camera(args, |c| Ok(serde_json::to_value(applications::list_applications(&c.client)?)?))
+    marked(args, "application list", |c| Ok(serde_json::to_value(applications::list_applications(&c.client)?)?))
 }
 
 fn list_stream_profiles(args: &Args) -> anyhow::Result<Vec<Out>> {
@@ -259,7 +267,7 @@ fn get_audio_settings(args: &Args) -> anyhow::Result<Vec<Out>> {
 }
 
 fn list_audio_clips(args: &Args) -> anyhow::Result<Vec<Out>> {
-    on_camera(args, |c| audio_clip::list_clips(&c.client))
+    marked(args, "audio clip list", |c| audio_clip::list_clips(&c.client))
 }
 
 fn list_guard_tours(args: &Args) -> anyhow::Result<Vec<Out>> {
