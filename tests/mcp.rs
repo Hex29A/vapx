@@ -639,6 +639,12 @@ fn export_writes_into_the_exports_directory_and_nowhere_else() {
     .unwrap();
     assert_eq!(result["size_bytes"], 7, "{result}");
     assert_eq!(std::fs::read(dir.join("r1.mkv")).unwrap(), b"MKVDATA");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(dir.join("r1.mkv")).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "a recording is readable by its owner only");
+    }
 
     let before = requests(&log).len();
     let e = error_text(&mut s, 3, "export_recording", json!({

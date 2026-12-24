@@ -554,7 +554,8 @@ fn export_recording(args: &Args) -> anyhow::Result<Vec<Out>> {
     let dir = exports_dir();
     std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
     let path = dir.join(filename);
-    std::fs::write(&path, &bytes).with_context(|| format!("cannot write {}", path.display()))?;
+    // A recording is camera footage: readable by its owner only.
+    crate::fsutil::write_private(&path, &bytes)?;
     Ok(json_out(&json!({"path": path.display().to_string(), "size_bytes": bytes.len()})))
 }
 
