@@ -78,3 +78,35 @@ fn template_create_writes_a_private_file() {
     assert_eq!(mode(&file), 0o600);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// What is printed (a preview or a diff) must not repeat the secrets in a file or on the camera.
+#[test]
+fn a_preview_does_not_print_passwords() {
+    let (port, dir) = (camera(), workdir("preview"));
+    let backup = dir.join("backup.json");
+    // A made-up value that differs from the camera's, so that there is something to change.
+    let (name, wanted) = ("root.Network.Wifi.Password", "from-the-file");
+    std::fs::write(&backup, format!("{{\"{name}\":\"{wanted}\"}}")).unwrap();
+    let template = dir.join("template.yaml");
+    std::fs::write(&template, format!("{name}: {wanted}\n")).unwrap();
+    let (backup, template) = (backup.to_str().unwrap(), template.to_str().unwrap());
+    for args in [
+        &["backup", "restore", "--dry-run", "--file", backup][..],
+        &["template", "apply", "--dry-run", "--file", template],
+        &["template", "diff", "--file", template],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_vapx"))
+            .args(["--config", dir.join("cameras.yaml").to_str().unwrap()])
+            .args(args)
+            .args(["127.0.0.1", "-u", "root", "--port", &port.to_string()])
+            .env("VAPX_PASS", "pass")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let shown = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{args:?}: {shown}");
+        assert!(shown.contains("root.Network.Wifi.Password"), "{args:?} still names the parameter: {shown}");
+        assert!(!shown.contains("hunter2") && !shown.contains(wanted), "{args:?}: {shown}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -76,7 +76,10 @@ impl DiffCmd {
         let map_a = parse_params(&text_a);
         let map_b = parse_params(&text_b);
 
-        let diffs = params::diff(&self.host_a, &self.host_b, &map_a, &map_b);
+        let mut diffs = params::diff(&self.host_a, &self.host_b, &map_a, &map_b);
+        for d in &mut diffs {
+            params::redact_diff(d, &self.host_a, &self.host_b);
+        }
 
         format::ok(&serde_json::json!({
             "host_a": self.host_a,
