@@ -261,7 +261,7 @@ impl Registry {
     pub fn permit(&self, name: &str) -> Result<(), String> {
         match self.classes.get(name) {
             Some(class) => self.policy.check(name, *class),
-            None => Ok(()),
+            None => Err(format!("{name} is not available: the server does not know what it changes")),
         }
     }
 
@@ -393,6 +393,14 @@ mod tests {
         for (name, _) in read::handlers() {
             assert!(defs.iter().any(|d| d == name), "no definition for {name}");
         }
+    }
+
+    /// A handler that lost its definition has no class. It must not slip past the mode.
+    #[test]
+    fn a_tool_without_a_class_is_not_permitted() {
+        let mut reg = Registry::with_policy(Policy::new(super::super::policy::Mode::Read, Vec::new()));
+        reg.classes.remove("reboot_camera");
+        assert!(reg.permit("reboot_camera").is_err());
     }
 
     #[test]
