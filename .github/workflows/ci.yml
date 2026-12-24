@@ -48,6 +48,24 @@ jobs:
         run: cargo test --test o3c
       - name: ACAP install tests
         run: cargo test --test acap
+      - name: Account command tests
+        run: cargo test --test accounts
+      - name: Config flag tests
+        run: cargo test --test config_flag
+      - name: Dry run tests
+        run: cargo test --test dry_run
+      - name: Dump permission tests
+        run: cargo test --test dump_permissions
+      - name: Enroll secrets tests
+        run: cargo test --test enroll_secrets
+      - name: HTTPS flag tests
+        run: cargo test --test https_flag
+      - name: Net set tests
+        run: cargo test --test net_set
+      - name: Release profile test
+        run: cargo test --test release_profile
+      - name: Secrets command tests
+        run: cargo test --test secrets_cli
       - name: Build
         run: cargo build --release
       - name: Clippy
