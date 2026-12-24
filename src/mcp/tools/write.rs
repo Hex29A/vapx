@@ -8,7 +8,7 @@ use anyhow::{anyhow, bail, Context};
 use base64::Engine;
 use serde_json::{json, Map, Value};
 
-use super::{json_out, require_confirm, text_out, untrusted, Args, Handler, Out};
+use super::{camera_json, local_json, require_confirm, text_out, untrusted, Args, Handler, Out};
 use crate::mcp::camera;
 use crate::vapix::{
     analyticsmetadata, applications, audio, audio_clip, capturemode, clearview, daynight, events, geolocation,
@@ -168,7 +168,7 @@ fn add_overlay(args: &Args) -> anyhow::Result<Vec<Out>> {
     let background = args.opt_str("text_bg_color")?.unwrap_or("transparent");
     let cam = args.camera()?;
     let resp = overlay::add_text(&cam.client, 1, text, Some(position), None, Some(color), Some(background))?;
-    let identity = resp.pointer("/data/identity").cloned().unwrap_or(Value::Null);
+    let identity = resp.pointer("/data/identity").and_then(Value::as_i64).map_or(Value::Null, Value::from);
     Ok(text_out(format!("Added text overlay on {} (identity={})", cam.id, identity)))
 }
 
@@ -212,13 +212,13 @@ fn set_view_area_geometry(args: &Args) -> anyhow::Result<Vec<Out>> {
     let (ho, vo) = (args.i64("horizontal_offset")?, args.i64("vertical_offset")?);
     let (hs, vs) = (args.i64("horizontal_size")?, args.i64("vertical_size")?);
     let cam = args.camera()?;
-    Ok(json_out(&viewarea::configure_geometry(&cam.client, id, ho, vo, hs, vs)?))
+    Ok(camera_json(&cam.id, &viewarea::configure_geometry(&cam.client, id, ho, vo, hs, vs)?))
 }
 
 fn reset_view_area_geometry(args: &Args) -> anyhow::Result<Vec<Out>> {
     let id = args.i64("view_area_id")?;
     let cam = args.camera()?;
-    Ok(json_out(&viewarea::reset_geometry(&cam.client, id)?))
+    Ok(camera_json(&cam.id, &viewarea::reset_geometry(&cam.client, id)?))
 }
 
 fn create_stream_profile(args: &Args) -> anyhow::Result<Vec<Out>> {
@@ -366,20 +366,20 @@ fn play_audio_clip(args: &Args) -> anyhow::Result<Vec<Out>> {
     let which = args.str("name_or_id")?;
     let cam = args.camera()?;
     let id = audio_clip::play_clip(&cam.client, which)?;
-    Ok(json_out(&json!({"clip_id": id, "status": "playing"})))
+    Ok(camera_json(&cam.id, &json!({"clip_id": id, "status": "playing"})))
 }
 
 fn stop_audio_clip(args: &Args) -> anyhow::Result<Vec<Out>> {
     let cam = args.camera()?;
     audio_clip::stop_clips(&cam.client)?;
-    Ok(json_out(&json!({"status": "stopped"})))
+    Ok(local_json(&json!({"status": "stopped"})))
 }
 
 fn delete_audio_clip(args: &Args) -> anyhow::Result<Vec<Out>> {
     let which = args.str("name_or_id")?;
     let cam = args.camera()?;
     let id = audio_clip::delete_clip(&cam.client, which)?;
-    Ok(json_out(&json!({"clip_id": id, "status": "deleted"})))
+    Ok(camera_json(&cam.id, &json!({"clip_id": id, "status": "deleted"})))
 }
 
 // ---- guard tours, siren, Clear View ----
@@ -450,7 +450,8 @@ fn activate_siren(args: &Args) -> anyhow::Result<Vec<Out>> {
     let params = siren_params(args)?;
     let cam = args.camera()?;
     let result = siren::start(&cam.client, &params)?;
-    Ok(text_out(format!("Activated siren/light on {}: {}", cam.id, result)))
+    let reply = untrusted(&cam.id, "siren reply", &result.to_string());
+    Ok(text_out(format!("Activated siren/light on {}: {}", cam.id, reply)))
 }
 
 fn stop_siren(args: &Args) -> anyhow::Result<Vec<Out>> {
@@ -556,7 +557,7 @@ fn export_recording(args: &Args) -> anyhow::Result<Vec<Out>> {
     let path = dir.join(filename);
     // A recording is camera footage: readable by its owner only.
     let size = crate::fsutil::write_private_from(&path, &mut recorded)?;
-    Ok(json_out(&json!({"path": path.display().to_string(), "size_bytes": size})))
+    Ok(local_json(&json!({"path": path.display().to_string(), "size_bytes": size})))
 }
 
 fn reboot_camera(args: &Args) -> anyhow::Result<Vec<Out>> {
@@ -565,7 +566,7 @@ fn reboot_camera(args: &Args) -> anyhow::Result<Vec<Out>> {
     let mut result = system::reboot(&cam.client)?;
     result["camera"] = json!(cam.id);
     result["note"] = json!("Camera will be unreachable for ~30-60 seconds.");
-    Ok(json_out(&result))
+    Ok(camera_json(&cam.id, &result))
 }
 
 #[cfg(test)]
