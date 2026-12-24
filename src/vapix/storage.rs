@@ -1,3 +1,7 @@
+use std::io::Read;
+
+use anyhow::Context;
+
 use crate::vapix::client::VapixClient;
 use serde_json::json;
 use tracing::debug;
@@ -369,14 +373,18 @@ pub fn get_storage_params(client: &VapixClient) -> anyhow::Result<String> {
     )
 }
 
-/// Download a recording as Matroska. Returns the file's bytes.
+/// The most of a text answer that is read to look for an error message.
+const EXPORT_ERROR_PEEK: u64 = 64 * 1024;
+
+/// Download a recording as Matroska. Returns a reader over the file, so that a
+/// long recording is never held in memory.
 pub fn export_recording(
     client: &VapixClient,
     recording_id: &str,
     disk_id: &str,
     start_time: Option<&str>,
     stop_time: Option<&str>,
-) -> anyhow::Result<Vec<u8>> {
+) -> anyhow::Result<Box<dyn Read>> {
     let mut params: Vec<(&str, &str)> = vec![
         ("schemaversion", "1"),
         ("recordingid", recording_id),
@@ -389,19 +397,38 @@ pub fn export_recording(
     if let Some(t) = stop_time {
         params.push(("stoptime", t));
     }
-    let resp = client.get("/axis-cgi/record/export/exportrecording.cgi", &params)?;
+    let mut resp = client.get("/axis-cgi/record/export/exportrecording.cgi", &params)?;
     let textual = resp
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .map(|v| v.contains("xml") || v.contains("text"))
         .unwrap_or(false);
-    let bytes = resp.bytes().map_err(crate::vapix::auth::without_query)?.to_vec();
+    let mut head = Vec::new();
     if textual {
-        let text = String::from_utf8_lossy(&bytes);
+        (&mut resp).take(EXPORT_ERROR_PEEK).read_to_end(&mut head).context("cannot read the export")?;
+        let text = String::from_utf8_lossy(&head);
         if text.contains("Error") || text.contains("error") {
             anyhow::bail!("Export error: {}", text.trim());
         }
     }
-    Ok(bytes)
+    Ok(Box::new(std::io::Cursor::new(head).chain(resp)))
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+    use crate::vapix::testserver::{Reply, TestServer};
+
+    #[test]
+    fn an_export_is_read_as_a_stream_and_an_error_answer_fails() {
+        let ok = TestServer::start(|_| Reply::Text(200, "matroska bytes"));
+        let mut out = Vec::new();
+        export_recording(&ok.client(), "r1", "SD_DISK", None, None).unwrap().read_to_end(&mut out).unwrap();
+        assert_eq!(out, b"matroska bytes");
+
+        let failing = TestServer::start(|_| Reply::Text(200, "<ExportError>no such recording</ExportError>"));
+        let err = export_recording(&failing.client(), "r1", "SD_DISK", None, None).err().expect("an error");
+        assert!(err.to_string().contains("no such recording"), "{err}");
+    }
 }
