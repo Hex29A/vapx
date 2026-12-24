@@ -163,5 +163,5 @@ fn parse_clip_id_from_response(resp: &str) -> anyhow::Result<u32> {
     if resp.trim().starts_with("OK") || resp.trim().starts_with("ok") {
         return Ok(0);
     }
-    bail!("Unexpected upload response: {}", resp.trim())
+    Err(crate::error::Quoting::new("Unexpected upload response: ").camera(resp.trim()).into())
 }

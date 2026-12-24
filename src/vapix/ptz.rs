@@ -129,9 +129,12 @@ pub fn info(client: &VapixClient, camera: Option<u8>) -> anyhow::Result<String> 
 fn ptz_error(text: &str) -> anyhow::Error {
     let text = text.trim();
     if text.contains("does not map to any serial port") {
-        anyhow::anyhow!("This camera has no PTZ (the camera answered: {})", text.replace(['\r', '\n'], " ").trim())
+        crate::error::Quoting::new("This camera has no PTZ (the camera answered: ")
+            .camera(text.replace(['\r', '\n'], " ").trim())
+            .own(")")
+            .into()
     } else {
-        anyhow::anyhow!("PTZ: {}", text)
+        crate::error::Quoting::new("PTZ: ").camera(text).into()
     }
 }
 

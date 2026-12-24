@@ -83,7 +83,7 @@ pub fn set_running(client: &VapixClient, tour_id: &str, running: bool) -> anyhow
         &[("action", "update"), (&key, if running { "yes" } else { "no" })],
     )?;
     if reply.contains("Error") {
-        anyhow::bail!("param.cgi: {}", reply.trim());
+        return Err(crate::error::Quoting::new("param.cgi: ").camera(reply.trim()).into());
     }
     Ok(())
 }

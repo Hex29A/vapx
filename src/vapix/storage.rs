@@ -208,7 +208,7 @@ fn parse_export_properties(xml: &str) -> anyhow::Result<serde_json::Value> {
     }
     if let Some(node) = doc.descendants().find(|n| n.has_tag_name("GeneralError")) {
         let attrs: Vec<String> = node.attributes().map(|a| format!("{}={}", a.name(), a.value())).collect();
-        anyhow::bail!("Export error: {}", attrs.join(" "));
+        return Err(crate::error::Quoting::new("Export error: ").camera(attrs.join(" ")).into());
     }
     Ok(json!({"raw": xml.trim()}))
 }
@@ -409,7 +409,7 @@ pub fn export_recording(
         (&mut resp).take(EXPORT_ERROR_PEEK).read_to_end(&mut head).context("cannot read the export")?;
         let text = String::from_utf8_lossy(&head);
         if text.contains("Error") || text.contains("error") {
-            anyhow::bail!("Export error: {}", text.trim());
+            return Err(crate::error::Quoting::new("Export error: ").camera(text.trim()).into());
         }
     }
     Ok(Box::new(std::io::Cursor::new(head).chain(resp)))

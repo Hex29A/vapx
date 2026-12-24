@@ -45,7 +45,7 @@ fn parse_action_rules(xml: &str) -> anyhow::Result<Vec<serde_json::Value>> {
     let doc = roxmltree::Document::parse(xml).context("Action rule reply is not XML")?;
     if let Some(fault) = doc.descendants().find(|n| n.has_tag_name("Fault")) {
         let reason = fault.descendants().find(|n| n.has_tag_name("Text")).and_then(|n| n.text()).unwrap_or("unknown");
-        anyhow::bail!("Action rule service answered with a SOAP fault: {}", reason.trim());
+        return Err(crate::error::Quoting::new("Action rule service answered with a SOAP fault: ").camera(reason.trim()).into());
     }
     let text_of = |rule: roxmltree::Node, name: &str| -> Option<String> {
         rule.children().find(|c| c.has_tag_name(name)).and_then(|c| c.text()).map(|t| t.trim().to_string())

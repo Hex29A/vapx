@@ -9,7 +9,7 @@ pub fn get_daynight(client: &VapixClient) -> anyhow::Result<String> {
         &[("action", "list"), ("group", "root.ImageSource.I0.DayNight")],
     )?;
     if text.starts_with("# Error:") {
-        bail!("param.cgi: {}", text.trim());
+        return Err(crate::error::Quoting::new("param.cgi: ").camera(text.trim()).into());
     }
     Ok(text)
 }
@@ -21,7 +21,7 @@ pub fn get_imaging(client: &VapixClient) -> anyhow::Result<String> {
         &[("action", "list"), ("group", "root.ImageSource.I0.Sensor")],
     )?;
     if text.starts_with("# Error:") {
-        bail!("param.cgi: {}", text.trim());
+        return Err(crate::error::Quoting::new("param.cgi: ").camera(text.trim()).into());
     }
     Ok(text)
 }

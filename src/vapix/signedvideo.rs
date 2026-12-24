@@ -63,7 +63,7 @@ fn signed_video_switches(listing: &str) -> Vec<(String, String)> {
 fn read_switches(client: &VapixClient) -> anyhow::Result<Vec<(String, String)>> {
     let text = client.get_text("/axis-cgi/param.cgi", &[("action", "list"), ("group", "Image")])?;
     if text.trim_start().starts_with("# Error") {
-        anyhow::bail!("param.cgi: {}", text.trim());
+        return Err(crate::error::Quoting::new("param.cgi: ").camera(text.trim()).into());
     }
     Ok(signed_video_switches(&text))
 }
@@ -137,7 +137,7 @@ fn set_enabled_via_params(client: &VapixClient, enabled: bool) -> anyhow::Result
     for (key, _) in &switches {
         let text = client.get_text("/axis-cgi/param.cgi", &[("action", "update"), (key.as_str(), val)])?;
         if !text.trim().eq_ignore_ascii_case("OK") {
-            anyhow::bail!("Failed to set {} via param.cgi: {}", key, text.trim());
+            return Err(crate::error::Quoting::new("Failed to set ").camera(key).own(" via param.cgi: ").camera(text.trim()).into());
         }
         channels.push(key.trim_start_matches("root.").to_string());
     }

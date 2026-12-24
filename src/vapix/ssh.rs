@@ -27,10 +27,10 @@ pub fn is_enabled(client: &VapixClient) -> anyhow::Result<bool> {
         Ok(v) => Ok(v),
         Err(param_err) => {
             let resp = call_cgi(client, "getSshInfo", json!({}))
-                .map_err(|cgi_err| combine(param_err.to_string(), cgi_err))?;
+                .map_err(|cgi_err| combine(&param_err, &cgi_err))?;
             resp.pointer("/data/enabled")
                 .and_then(|v| v.as_bool())
-                .ok_or_else(|| anyhow::anyhow!("{}; ssh.cgi gave no data.enabled", param_err))
+                .ok_or_else(|| crate::error::Quoting::default().cause(&param_err).own("; ssh.cgi gave no data.enabled").into())
         }
     }
 }
@@ -41,7 +41,7 @@ pub fn set_enabled(client: &VapixClient, enabled: bool) -> anyhow::Result<()> {
     let value = if enabled { "yes" } else { "no" };
     if let Err(param_err) = params::update(client, &[(ENABLED_PARAM, value)]) {
         call_cgi(client, "setSshConfiguration", json!({ "enabled": enabled }))
-            .map_err(|cgi_err| combine(param_err.to_string(), cgi_err))?;
+            .map_err(|cgi_err| combine(&param_err, &cgi_err))?;
     }
     Ok(())
 }
@@ -53,12 +53,14 @@ pub const NOT_AVAILABLE: &str = "SSH is not available on this camera: it has no 
 
 /// The error when both the parameter and `ssh.cgi` failed. If the device
 /// answered that it has neither, say that plainly; otherwise keep both causes.
-fn combine(param_err: String, cgi_err: anyhow::Error) -> anyhow::Error {
+fn combine(param_err: &anyhow::Error, cgi_err: &anyhow::Error) -> anyhow::Error {
+    let cause = param_err;
+    let param_err = cause.to_string();
     let param_missing = param_err.starts_with("param.cgi:") || param_err.contains("not reported by the device");
-    if param_missing && crate::vapix::client::is_missing_endpoint(&cgi_err) {
+    if param_missing && crate::vapix::client::is_missing_endpoint(cgi_err) {
         anyhow::anyhow!(NOT_AVAILABLE)
     } else {
-        anyhow::anyhow!("{}; {}", param_err, cgi_err)
+        crate::error::Quoting::default().cause(cause).own("; ").cause(cgi_err).into()
     }
 }
 
@@ -76,7 +78,7 @@ fn check_cgi_error(resp: &Value) -> anyhow::Result<()> {
     if let Some(err) = resp.get("error") {
         let code = err.get("code").and_then(|c| c.as_i64()).unwrap_or(0);
         let msg = err.get("message").and_then(|m| m.as_str()).unwrap_or("unknown error");
-        bail!("ssh.cgi: {} (code {})", msg, code);
+        return Err(crate::error::Quoting::new("ssh.cgi: ").camera(msg).own(format!(" (code {code})")).into());
     }
     Ok(())
 }
@@ -185,11 +187,10 @@ fn users_api(client: &VapixClient) -> anyhow::Result<(String, bool)> {
     match discover(client) {
         Some(resp) => match pick_users_base(&resp) {
             Some(base) => Ok((format!("{}/users", base), true)),
-            None if !parse_versions(&resp).is_empty() => bail!(
-                "{} (found: {})",
-                NO_API,
-                parse_versions(&resp).join(", ")
-            ),
+            None if !parse_versions(&resp).is_empty() => Err(crate::error::Quoting::new(format!("{NO_API} (found: "))
+                .camera(parse_versions(&resp).join(", "))
+                .own(")")
+                .into()),
             None => Ok((format!("{}/users", V2_BASE), false)),
         },
         None => Ok((format!("{}/users", V2_BASE), false)),

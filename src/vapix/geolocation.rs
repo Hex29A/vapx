@@ -19,7 +19,7 @@ fn parse_location(xml: &str) -> anyhow::Result<Value> {
     let doc = roxmltree::Document::parse(xml)?;
     if let Some(failure) = doc.descendants().find(|n| n.is_element() && n.tag_name().name() == "Failure") {
         let detail: Vec<&str> = failure.descendants().filter_map(|n| n.text()).map(str::trim).filter(|t| !t.is_empty()).collect();
-        anyhow::bail!("Geolocation error: {}", detail.join(" "));
+        return Err(crate::error::Quoting::new("Geolocation error: ").camera(detail.join(" ")).into());
     }
     let mut out = Map::new();
     for leaf in doc.root_element().descendants().filter(|n| n.is_element() && !n.children().any(|c| c.is_element())) {
@@ -56,7 +56,7 @@ pub fn set_location(
     }
     let reply = client.get_text("/axis-cgi/geolocation/set.cgi", &params)?;
     if reply.to_lowercase().contains("error") {
-        anyhow::bail!("Geolocation error: {}", reply.trim());
+        return Err(crate::error::Quoting::new("Geolocation error: ").camera(reply.trim()).into());
     }
     Ok(())
 }

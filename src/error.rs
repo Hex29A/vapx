@@ -148,6 +148,86 @@ pub fn no_input_env() -> bool {
     }
 }
 
+/// An error message that quotes the camera. It reads like any other error, but remembers which
+/// pieces the camera wrote, so the MCP server can mark those, and only those, as untrusted.
+#[derive(Debug, Default)]
+pub struct Quoting {
+    /// The message in order; `true` marks a piece written by the camera.
+    parts: Vec<(String, bool)>,
+}
+
+impl Quoting {
+    pub fn new(own: impl Into<String>) -> Self {
+        Quoting::default().own(own)
+    }
+
+    /// A piece written by vapx.
+    pub fn own(mut self, text: impl Into<String>) -> Self {
+        self.parts.push((text.into(), false));
+        self
+    }
+
+    /// A piece written by the camera (or by whoever can reach it).
+    pub fn camera(mut self, text: impl fmt::Display) -> Self {
+        self.parts.push((text.to_string(), true));
+        self
+    }
+
+    /// Another error, written as `{:#}` would, keeping what the camera wrote in it.
+    pub fn cause(mut self, err: &anyhow::Error) -> Self {
+        self.parts.extend(segments(err));
+        self
+    }
+}
+
+impl fmt::Display for Quoting {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.parts.iter().try_for_each(|(text, _)| f.write_str(text))
+    }
+}
+
+impl std::error::Error for Quoting {}
+
+/// The pieces of `cause` when it holds something the camera wrote: a [`Quoting`], the body of
+/// an HTTP error, or a parser error that repeats what it could not read.
+fn camera_pieces(cause: &(dyn std::error::Error + 'static)) -> Option<Vec<(String, bool)>> {
+    if let Some(q) = cause.downcast_ref::<Quoting>() {
+        return Some(q.parts.clone());
+    }
+    if let Some(e) = cause.downcast_ref::<HttpError>() {
+        return Some(vec![(format!("HTTP {}: ", e.status), false), (e.message.clone(), true)]);
+    }
+    let parser = cause.downcast_ref::<serde_json::Error>().is_some_and(|e| e.is_data()) || cause.is::<roxmltree::Error>();
+    parser.then(|| vec![(cause.to_string(), true)])
+}
+
+/// `{err:#}` cut into pieces, each marked with whether the camera wrote it.
+fn segments(err: &anyhow::Error) -> Vec<(String, bool)> {
+    let full = format!("{err:#}");
+    for cause in err.chain() {
+        let Some(pieces) = camera_pieces(cause) else { continue };
+        let shown: String = pieces.iter().map(|(text, _)| text.as_str()).collect();
+        let Some(at) = full.find(&shown) else { continue };
+        let mut out = vec![(full[..at].to_string(), false)];
+        out.extend(pieces);
+        out.push((full[at + shown.len()..].to_string(), false));
+        return out;
+    }
+    vec![(full, false)]
+}
+
+/// `message`, which shows `err`, with every piece the camera wrote passed through `mark`. A
+/// message that does not repeat the error (vapx's own wording for it) is returned unchanged.
+pub fn mark_camera_text(message: &str, err: &anyhow::Error, mark: impl Fn(&str) -> String) -> String {
+    let full = format!("{err:#}");
+    let Some(at) = message.find(&full) else { return message.to_string() };
+    let marked: String = segments(err)
+        .into_iter()
+        .map(|(text, camera)| if camera && !text.is_empty() { mark(&text) } else { text })
+        .collect();
+    format!("{}{}{}", &message[..at], marked, &message[at + full.len()..])
+}
+
 /// Turn any failure into a [`VapxError`]: its own code when it has one, else a classification of
 /// what went wrong (HTTP status, connection failure, the camera's own wording).
 pub fn classify(err: &anyhow::Error) -> VapxError {
@@ -197,6 +277,42 @@ pub fn classify(err: &anyhow::Error) -> VapxError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn marked(err: &anyhow::Error) -> String {
+        mark_camera_text(&format!("Error: {}", classify(err).to_tool_text()), err, |t| format!("<{t}>"))
+    }
+
+    #[test]
+    fn only_the_cameras_piece_of_an_error_is_marked() {
+        let e = anyhow::Error::from(Quoting::new("param.cgi: ").camera("do this").own(" (try again)"));
+        assert_eq!(e.to_string(), "param.cgi: do this (try again)");
+        assert_eq!(marked(&e), "Error: param.cgi: <do this> (try again)");
+        assert_eq!(marked(&anyhow::anyhow!("confirm must be true")), "Error: confirm must be true");
+    }
+
+    #[test]
+    fn marks_survive_context_and_rewording() {
+        let cause = anyhow::Error::from(Quoting::new("job failed: ").camera("do this")).context("while formatting");
+        assert_eq!(marked(&cause), "Error: while formatting: job failed: <do this>");
+        let reworded = anyhow::Error::from(Quoting::default().cause(&cause).own(". Disk is mounted (").camera("OK").own(")"));
+        assert_eq!(marked(&reworded), "Error: while formatting: job failed: <do this>. Disk is mounted (<OK>)");
+    }
+
+    #[test]
+    fn an_http_error_body_is_the_cameras_and_vapx_wording_for_a_status_is_not() {
+        let http = |status| anyhow::Error::from(HttpError { status, message: "do this".into() });
+        assert_eq!(marked(&http(500)), "Error: HTTP 500: <do this>");
+        assert!(!marked(&http(404)).contains("<do this>"), "{}", marked(&http(404)));
+    }
+
+    #[test]
+    fn parser_errors_that_repeat_the_answer_are_marked() {
+        let data = serde_json::from_str::<u8>("\"do this\"").unwrap_err();
+        let e = anyhow::Error::from(data).context("Failed to parse JSON response");
+        assert!(marked(&e).starts_with("Error: Failed to parse JSON response: <invalid type: string \"do this\""), "{}", marked(&e));
+        let xml = anyhow::Error::from(roxmltree::Document::parse("<a></b>").unwrap_err());
+        assert!(marked(&xml).starts_with("Error: <"), "{}", marked(&xml));
+    }
 
     #[test]
     fn exit_codes_follow_the_documented_classes() {

@@ -45,7 +45,7 @@ pub fn set_params(client: &VapixClient, assignments: &[(&str, &str)]) -> anyhow:
     params.extend_from_slice(assignments);
     let text = client.get_text("/axis-cgi/param.cgi", &params)?;
     if text.starts_with("# Error:") || text.contains("Error:") {
-        bail!("param.cgi: {}", text.trim());
+        return Err(crate::error::Quoting::new("param.cgi: ").camera(text.trim()).into());
     }
     Ok(text)
 }
@@ -62,7 +62,7 @@ pub fn trigger_port(client: &VapixClient, port_index: u8, active: bool) -> anyho
     let path = format!("/axis-cgi/io/port.cgi?action={}:{}", port_num, state);
     let text = client.get_text(&path, &[])?;
     if text.contains("Error") {
-        bail!("io/port.cgi: {}", text.trim());
+        return Err(crate::error::Quoting::new("io/port.cgi: ").camera(text.trim()).into());
     }
     Ok(text)
 }

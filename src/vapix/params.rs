@@ -1,4 +1,3 @@
-use anyhow::bail;
 
 use crate::error::VapxError;
 use crate::vapix::client::{HttpError, VapixClient};
@@ -11,7 +10,7 @@ pub fn list(client: &VapixClient, group: Option<&str>) -> anyhow::Result<String>
     }
     let text = client.get_text("/axis-cgi/param.cgi", &params)?;
     if text.starts_with("# Error:") {
-        bail!("param.cgi: {}", text.trim());
+        return Err(crate::error::Quoting::new("param.cgi: ").camera(text.trim()).into());
     }
     Ok(text)
 }
@@ -24,7 +23,7 @@ pub fn update(client: &VapixClient, assignments: &[(&str, &str)]) -> anyhow::Res
         .get_text("/axis-cgi/param.cgi", &params)
         .map_err(|e| explain_refusal(client, assignments, e))?;
     if text.starts_with("# Error:") || text.contains("Error:") {
-        bail!("param.cgi: {}", text.trim());
+        return Err(crate::error::Quoting::new("param.cgi: ").camera(text.trim()).into());
     }
     Ok(text)
 }

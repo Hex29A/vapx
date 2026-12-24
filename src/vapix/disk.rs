@@ -177,7 +177,7 @@ pub fn find(client: &VapixClient, id: &str) -> anyhow::Result<Disk> {
         Some(d) => Ok(d.clone()),
         None => {
             let ids: Vec<&str> = disks.iter().map(|d| d.id.as_str()).collect();
-            bail!("no disk '{}' on this camera (disks: {})", id, ids.join(", "))
+            Err(crate::error::Quoting::new(format!("no disk '{id}' on this camera (disks: ")).camera(ids.join(", ")).own(")").into())
         }
     }
 }
@@ -255,7 +255,7 @@ pub fn status(client: &VapixClient, only: Option<&str>) -> anyhow::Result<Value>
     if let Some(id) = only {
         if out.is_empty() {
             let ids: Vec<&str> = disks.iter().map(|d| d.id.as_str()).collect();
-            bail!("no disk '{}' on this camera (disks: {})", id, ids.join(", "));
+            return Err(crate::error::Quoting::new(format!("no disk '{id}' on this camera (disks: ")).camera(ids.join(", ")).own(")").into());
         }
     }
     Ok(json!({"disks": out}))
@@ -405,7 +405,7 @@ pub fn set_retention(client: &VapixClient, disk: &Disk, change: Retention) -> an
     let mut checked = true;
     if let Some(days) = change.max_age {
         match after.max_age {
-            Some(got) if got != days => bail!("disk {}: the camera reports max age {} days after setting {}", disk.id, got, days),
+            Some(got) if got != days => return Err(crate::error::Quoting::new(format!("disk {}: the camera reports max age ", disk.id)).camera(got).own(format!(" days after setting {days}")).into()),
             None => checked = false,
             _ => {}
         }
@@ -414,7 +414,7 @@ pub fn set_retention(client: &VapixClient, disk: &Disk, change: Retention) -> an
         if after.policy.is_empty() {
             checked = false;
         } else if after.policy != policy.as_str() {
-            bail!("disk {}: the camera reports policy {} after setting {}", disk.id, after.policy, policy.as_str());
+            return Err(crate::error::Quoting::new(format!("disk {}: the camera reports policy ", disk.id)).camera(&after.policy).own(format!(" after setting {}", policy.as_str())).into());
         }
     }
     let api = if via.contains(&Via::ParamCgi) { "param.cgi (Storage parameters)" } else { "disk properties API" };
@@ -451,7 +451,7 @@ fn check_error(body: &str) -> anyhow::Result<()> {
         if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
             if let Some(err) = v.get("error") {
                 let msg = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
-                bail!("the camera refused: {}", msg);
+                return Err(crate::error::Quoting::new("the camera refused: ").camera(msg).into());
             }
         }
         return Ok(());
@@ -471,7 +471,7 @@ fn check_error(body: &str) -> anyhow::Result<()> {
                     let attrs: Vec<String> = n.attributes().map(|a| format!("{}={}", a.name(), a.value())).collect();
                     if attrs.is_empty() { "unknown error".into() } else { attrs.join(" ") }
                 });
-            bail!("the camera refused: {}", text);
+            return Err(crate::error::Quoting::new("the camera refused: ").camera(text).into());
         }
     }
     Ok(())
@@ -493,7 +493,7 @@ fn check_answer(body: &str) -> anyhow::Result<()> {
         };
         if !readable {
             let shown: String = trimmed.chars().take(80).collect();
-            bail!("the camera answered with something that is neither XML nor JSON ({}), so it is not known whether anything happened", shown.replace('\n', " "));
+            return Err(crate::error::Quoting::new("the camera answered with something that is neither XML nor JSON (").camera(shown.replace('\n', " ")).own("), so it is not known whether anything happened").into());
         }
     }
     check_error(body)
@@ -555,16 +555,18 @@ pub fn follow(
             JobState::Done => return Ok(job),
             JobState::Failed => {
                 let why = if job.message.is_empty() { "no reason given".to_string() } else { job.message.clone() };
-                bail!("job {} failed: {}", job.id, why)
+                return Err(crate::error::Quoting::new("job ").camera(&job.id).own(" failed: ").camera(why).into())
             }
             JobState::Running => {}
         }
         if started.elapsed() >= wait.timeout {
-            bail!(
-                "job {} still running after {} s; the camera goes on with it, check `vapx disk status`",
-                job.id,
-                wait.timeout.as_secs()
-            );
+            return Err(crate::error::Quoting::new("job ")
+                .camera(&job.id)
+                .own(format!(
+                    " still running after {} s; the camera goes on with it, check `vapx disk status`",
+                    wait.timeout.as_secs()
+                ))
+                .into());
         }
         std::thread::sleep(wait.interval);
     }
@@ -642,7 +644,7 @@ fn wait_until_mounted(client: &VapixClient, id: &str, wait: Wait) -> anyhow::Res
             return Ok(disk);
         }
         if started.elapsed() >= wait.timeout.min(Duration::from_secs(120)) {
-            bail!("disk {} is {} after the operation, not OK; check `vapx disk status`", id, disk.status);
+            return Err(crate::error::Quoting::new(format!("disk {id} is ")).camera(&disk.status).own(" after the operation, not OK; check `vapx disk status`").into());
         }
         std::thread::sleep(wait.interval);
     }
@@ -686,7 +688,10 @@ pub fn format(
         Err(cause) => return Err(remount_after_failure(client, &disk, wait, &mut on_progress, cause)),
     };
     if let Err(cause) = mount(client, id, wait, |j| on_progress("mount", j)) {
-        return Err(anyhow::anyhow!("{cause:#}. Disk {id} was formatted but could not be mounted; mount it with `vapx disk mount`"));
+        return Err(crate::error::Quoting::default()
+            .cause(&cause)
+            .own(format!(". Disk {id} was formatted but could not be mounted; mount it with `vapx disk mount`"))
+            .into());
     }
     let after = wait_until_mounted(client, id, wait)?;
     let (verified, warning) = verify_format(client, &disk, &after, filesystem, oldest_before.as_deref())?;
@@ -751,14 +756,20 @@ fn remount_after_failure(
     }
     let id = &disk.id;
     match mount(client, id, wait, |j| on_progress("mount", j)).and_then(|_| wait_until_mounted(client, id, wait)) {
-        Ok(now) => anyhow::anyhow!(
-            "{cause:#}. Disk {id} is mounted again (status {}, file system {}); check `vapx disk status` before relying on it",
-            now.status,
-            now.filesystem
-        ),
-        Err(remount) => anyhow::anyhow!(
-            "{cause:#}. Disk {id} is NOT mounted and the camera cannot record to it; mounting it again failed ({remount:#}). Run `vapx disk mount`"
-        ),
+        Ok(now) => crate::error::Quoting::default()
+            .cause(&cause)
+            .own(format!(". Disk {id} is mounted again (status "))
+            .camera(now.status)
+            .own(", file system ")
+            .camera(now.filesystem)
+            .own("); check `vapx disk status` before relying on it")
+            .into(),
+        Err(remount) => crate::error::Quoting::default()
+            .cause(&cause)
+            .own(format!(". Disk {id} is NOT mounted and the camera cannot record to it; mounting it again failed ("))
+            .cause(&remount)
+            .own("). Run `vapx disk mount`")
+            .into(),
     }
 }
 

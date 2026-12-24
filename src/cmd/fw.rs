@@ -505,12 +505,15 @@ pub(crate) fn finish_upgrade(
     let active_version = firmware::retry_while_booting(deadline, || {}, || firmware::active_version(&client))?;
     let verified = expected_version != "unknown" && active_version == expected_version;
     if auto_commit && !verified {
-        anyhow::bail!(
-            "The camera runs {} after the reboot but the upgrade should give {}. Nothing was committed; \
-             the rollback timer is still running, and `vapx fw rollback` goes back to the previous firmware.",
-            active_version,
-            expected_version
-        );
+        return Err(crate::error::Quoting::new("The camera runs ")
+            .camera(&active_version)
+            .own(" after the reboot but the upgrade should give ")
+            .camera(expected_version)
+            .own(
+                ". Nothing was committed; the rollback timer is still running, and `vapx fw rollback` \
+                 goes back to the previous firmware.",
+            )
+            .into());
     }
     let mut committed = false;
     if auto_commit {
@@ -548,13 +551,12 @@ fn uncommitted_error(client: &VapixClient, active_version: &str, cause: anyhow::
         Some(secs) => format!("in about {} s", secs),
         None => "when the commit window runs out (about 10 minutes after the upgrade)".to_string(),
     };
-    anyhow::anyhow!(
-        "Firmware {} is running but was NOT committed ({:#}). The camera rolls back to the previous \
-         firmware {} unless `vapx fw commit` succeeds before then.",
-        active_version,
-        cause,
-        left
-    )
+    crate::error::Quoting::new("Firmware ")
+        .camera(active_version)
+        .own(" is running but was NOT committed (")
+        .cause(&cause)
+        .own(format!("). The camera rolls back to the previous firmware {left} unless `vapx fw commit` succeeds before then."))
+        .into()
 }
 
 #[cfg(test)]

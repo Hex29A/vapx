@@ -96,7 +96,7 @@ pub fn stream_events_until(
         if resp.get("error").is_some() {
             let code = resp.pointer("/error/code").and_then(|c| c.as_i64()).unwrap_or(0);
             let message = resp.pointer("/error/message").and_then(|m| m.as_str()).unwrap_or("Unknown");
-            anyhow::bail!("Event configure error {}: {}", code, message);
+            return Err(crate::error::Quoting::new(format!("Event configure error {code}: ")).camera(message).into());
         }
         debug!("Event stream configured");
     }
@@ -135,7 +135,7 @@ pub fn stream_events_until(
                 // The read timed out; the loop ends if the deadline has passed.
             }
             Err(e) => {
-                anyhow::bail!("WebSocket error: {}", e);
+                return Err(crate::error::Quoting::new("WebSocket error: ").camera(e).into());
             }
         }
     }

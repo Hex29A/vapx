@@ -30,7 +30,7 @@ pub fn remove_mask(client: &VapixClient, name: &str) -> anyhow::Result<()> {
 fn mask_command(client: &VapixClient, params: &[(&str, &str)]) -> anyhow::Result<()> {
     let reply = client.get_text(PATH, params)?;
     if reply.trim().starts_with("Error") {
-        anyhow::bail!("Privacy mask error: {}", reply.trim());
+        return Err(crate::error::Quoting::new("Privacy mask error: ").camera(reply.trim()).into());
     }
     Ok(())
 }

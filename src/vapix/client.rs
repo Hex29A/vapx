@@ -130,7 +130,7 @@ fn parse_vapix_json(resp: reqwest::blocking::Response) -> anyhow::Result<Value> 
             .get("message")
             .and_then(|m| m.as_str())
             .unwrap_or("Unknown error");
-        bail!("VAPIX error {}: {}", code, message);
+        return Err(crate::error::Quoting::new(format!("VAPIX error {code}: ")).camera(message).into());
     }
 
     Ok(json)
@@ -594,7 +594,7 @@ impl VapixClient {
                 .get("message")
                 .and_then(|m| m.as_str())
                 .unwrap_or("Unknown error");
-            bail!("VAPIX error {}: {}", code, message);
+            return Err(crate::error::Quoting::new(format!("VAPIX error {code}: ")).camera(message).into());
         }
 
         Ok(json)
@@ -669,7 +669,7 @@ impl VapixClient {
                 .get("message")
                 .and_then(|m| m.as_str())
                 .unwrap_or("Unknown error");
-            bail!("VAPIX error {}: {}", code, message);
+            return Err(crate::error::Quoting::new(format!("VAPIX error {code}: ")).camera(message).into());
         }
 
         Ok(json)
