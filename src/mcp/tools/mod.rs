@@ -174,6 +174,8 @@ const DESTRUCTIVE: &[&str] = &[
     "disk_format", "disk_encrypt", "disk_retention", "install_application",
     // Reach the physical world or change how the camera sees (#94).
     "activate_siren", "set_io_port", "imaging_set", "start_guard_tour", "stop_guard_tour",
+    // Connect the camera to something outside it.
+    "configure_mqtt", "o3c_mode",
 ];
 
 /// Tools that are in the write handlers but change nothing on the camera.
@@ -761,6 +763,17 @@ mod tests {
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("reboot_camera"));
         assert!(Registry::new().check_policy().unwrap().is_empty());
+    }
+
+    #[test]
+    fn tools_that_connect_a_camera_outward_need_mode_all() {
+        use crate::mcp::policy::Mode;
+        let write = Registry::with_policy(Policy::new(Mode::Write, Vec::new()));
+        let all = Registry::with_policy(Policy::all());
+        for name in ["configure_mqtt", "o3c_mode"] {
+            assert!(write.permit(name).unwrap_err().contains("needs all mode"), "{name}");
+            assert!(all.permit(name).is_ok(), "{name}");
+        }
     }
 
     #[test]

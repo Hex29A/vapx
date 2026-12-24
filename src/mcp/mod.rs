@@ -57,7 +57,7 @@ pub struct McpCmd {
     #[arg(long, env = "VAPX_MCP_ALLOW", value_delimiter = ',')]
     pub allow: Vec<String>,
 
-    /// Serve HTTP without a bearer token. Only for a trusted loopback setup.
+    /// Serve HTTP without a bearer token. Refused unless --bind is a loopback address.
     #[arg(long)]
     pub insecure_no_auth: bool,
 }
@@ -73,7 +73,7 @@ impl McpCmd {
             Transport::Stdio => rt.block_on(serve_stdio(policy)),
             Transport::Http => {
                 let bind = self.bind.context("--transport http needs --bind <addr:port>")?;
-                let token = http_token(self.insecure_no_auth, std::env::var(TOKEN_ENV).ok())?;
+                let token = http_token(self.insecure_no_auth, std::env::var(TOKEN_ENV).ok(), bind)?;
                 eprintln!("vapx mcp: {} mode{}", policy.mode().name(), match policy.mode() {
                     Mode::Read => " (tools that change a camera are not offered; set VAPX_MCP_MODE=write or all to offer them)",
                     _ => "",
@@ -101,10 +101,14 @@ fn default_mode(transport: Transport) -> Mode {
 
 /// The bearer token to require, or `None` when auth was switched off on purpose.
 /// Refuses to continue without either.
-fn http_token(insecure_no_auth: bool, env_value: Option<String>) -> anyhow::Result<Option<String>> {
+fn http_token(insecure_no_auth: bool, env_value: Option<String>, bind: SocketAddr) -> anyhow::Result<Option<String>> {
     match env_value.filter(|t| !t.is_empty()) {
         Some(t) => Ok(Some(t)),
-        None if insecure_no_auth => Ok(None),
+        None if insecure_no_auth && bind.ip().is_loopback() => Ok(None),
+        None if insecure_no_auth => bail!(
+            "--insecure-no-auth only works on a loopback address, not {bind}. Set {} to a secret token.",
+            TOKEN_ENV
+        ),
         None => bail!(
             "{} is not set. Set it to a secret token, or pass --insecure-no-auth to serve without one.",
             TOKEN_ENV
@@ -186,18 +190,33 @@ mod tests {
         assert!(parse(&[]).policy().allowlist().is_none());
     }
 
+    fn local() -> SocketAddr {
+        "127.0.0.1:8080".parse().unwrap()
+    }
+
+    #[test]
+    fn no_auth_is_refused_on_an_address_others_can_reach() {
+        for addr in ["0.0.0.0:8080", "192.0.2.10:8080", "[::]:8080"] {
+            let err = http_token(true, None, addr.parse().unwrap()).unwrap_err().to_string();
+            assert!(err.contains("loopback"), "{addr}: {err}");
+            // A token keeps authentication on, so any address is fine.
+            assert!(http_token(true, Some("s3cret".into()), addr.parse().unwrap()).is_ok());
+        }
+        assert_eq!(http_token(true, None, "[::1]:8080".parse().unwrap()).unwrap(), None);
+    }
+
     #[test]
     fn http_refuses_to_start_without_a_token() {
-        let err = http_token(false, None).unwrap_err().to_string();
+        let err = http_token(false, None, local()).unwrap_err().to_string();
         assert!(err.contains("VAPX_MCP_TOKEN"), "{err}");
-        assert!(http_token(false, Some(String::new())).is_err());
+        assert!(http_token(false, Some(String::new()), local()).is_err());
     }
 
     #[test]
     fn http_uses_the_token_or_the_explicit_opt_out() {
-        assert_eq!(http_token(false, Some("s3cret".into())).unwrap().as_deref(), Some("s3cret"));
-        assert_eq!(http_token(true, None).unwrap(), None);
+        assert_eq!(http_token(false, Some("s3cret".into()), local()).unwrap().as_deref(), Some("s3cret"));
+        assert_eq!(http_token(true, None, local()).unwrap(), None);
         // A token wins over the opt-out: auth stays on when one is set.
-        assert_eq!(http_token(true, Some("s3cret".into())).unwrap().as_deref(), Some("s3cret"));
+        assert_eq!(http_token(true, Some("s3cret".into()), local()).unwrap().as_deref(), Some("s3cret"));
     }
 }
