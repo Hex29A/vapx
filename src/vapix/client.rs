@@ -4,7 +4,7 @@ use std::time::Duration;
 use tracing::{debug, warn};
 
 use crate::config::credentials::Credentials;
-use crate::vapix::auth::{probe_auth_header, request_with_auth, request_with_preemptive_auth};
+use crate::vapix::auth::{probe_auth_header, request_with_auth, request_with_preemptive_auth, without_query};
 
 const MAX_RETRIES: u32 = 3;
 
@@ -122,7 +122,7 @@ fn parse_vapix_json(resp: reqwest::blocking::Response) -> anyhow::Result<Value> 
         return Err(http_error(status, &text));
     }
 
-    let json: Value = resp.json().context("Failed to parse JSON response")?;
+    let json: Value = resp.json().map_err(without_query).context("Failed to parse JSON response")?;
 
     if let Some(error) = json.get("error") {
         let code = error.get("code").and_then(|c| c.as_i64()).unwrap_or(0);
@@ -458,7 +458,7 @@ impl VapixClient {
 
     /// GET and return response as text.
     pub fn get_text(&self, path: &str, params: &[(&str, &str)]) -> anyhow::Result<String> {
-        Ok(self.get(path, params)?.text()?)
+        Ok(self.get(path, params)?.text().map_err(without_query)?)
     }
 
     /// POST form-encoded parameters, returning the response as text.
@@ -500,7 +500,7 @@ impl VapixClient {
             return Err(http_error(status, &text));
         }
 
-        Ok(resp.text()?)
+        Ok(resp.text().map_err(without_query)?)
     }
 
     /// POST a SOAP envelope (`application/soap+xml`) and return the reply as
@@ -521,7 +521,7 @@ impl VapixClient {
             let text = resp.text().unwrap_or_default();
             return Err(http_error(status, &text));
         }
-        Ok(resp.text()?)
+        Ok(resp.text().map_err(without_query)?)
     }
 
     /// GET and return response as raw bytes, at most [`MAX_BODY_BYTES`]: a
@@ -537,7 +537,11 @@ impl VapixClient {
             bail!("Response from {} is larger than the {} byte limit", path, limit);
         }
         let mut bytes = Vec::new();
-        resp.take(limit + 1).read_to_end(&mut bytes).context("Failed to read response body")?;
+        // An I/O error from the body wraps the reqwest error, URL and all: keep only its kind.
+        resp.take(limit + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| std::io::Error::from(e.kind()))
+            .context("Failed to read response body")?;
         if bytes.len() as u64 > limit {
             bail!("Response from {} is larger than the {} byte limit", path, limit);
         }
@@ -582,7 +586,7 @@ impl VapixClient {
             return Err(http_error(status, &text));
         }
 
-        let json: Value = resp.json().context("Failed to parse JSON response")?;
+        let json: Value = resp.json().map_err(without_query).context("Failed to parse JSON response")?;
 
         if let Some(error) = json.get("error") {
             let code = error.get("code").and_then(|c| c.as_i64()).unwrap_or(0);
@@ -648,7 +652,7 @@ impl VapixClient {
             req = req.basic_auth(&self.creds.user, Some(&self.creds.pass));
         }
 
-        let resp = req.send()?;
+        let resp = req.send().map_err(without_query)?;
         progress.finish_and_clear();
 
         let status = resp.status();
@@ -657,7 +661,7 @@ impl VapixClient {
             return Err(http_error(status, &text));
         }
 
-        let json: Value = resp.json().context("Failed to parse JSON response")?;
+        let json: Value = resp.json().map_err(without_query).context("Failed to parse JSON response")?;
 
         if let Some(error) = json.get("error") {
             let code = error.get("code").and_then(|c| c.as_i64()).unwrap_or(0);
@@ -757,6 +761,22 @@ impl std::io::Read for ProgressReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A failed request must not repeat the query string: it can carry a password
+    /// (`param.cgi?action=update&root.X.Password=...`).
+    #[test]
+    fn a_failed_request_does_not_show_the_query_string() {
+        use crate::vapix::testserver::{Reply, TestServer};
+        let srv = TestServer::start(|_| Reply::Drop);
+        let err = srv
+            .client()
+            .get_text("/axis-cgi/param.cgi", &[("root.X.Password", "hunter2")])
+            .unwrap_err();
+        let shown = format!("{err:#} {err:?}");
+        assert!(!shown.contains("hunter2"), "{shown}");
+        assert!(shown.contains("/axis-cgi/param.cgi"), "the path stays: {shown}");
+        assert!(err.downcast_ref::<reqwest::Error>().is_some(), "still classifiable");
+    }
 
     #[test]
     fn test_sanitize_html_extracts_title() {

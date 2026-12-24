@@ -9,6 +9,15 @@ fn request_builder(client: &Client, method: &str, url: &str) -> reqwest::blockin
     client.request(m, url)
 }
 
+/// Drop the query string from the URL a `reqwest` error carries: it can hold a
+/// password (`param.cgi?action=update&...`), and errors end up in output and logs.
+pub(crate) fn without_query(mut e: reqwest::Error) -> reqwest::Error {
+    if let Some(url) = e.url_mut() {
+        url.set_query(None);
+    }
+    e
+}
+
 /// The request URI (path and query) that a Digest response must be computed for.
 fn request_uri(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
@@ -66,7 +75,7 @@ pub(crate) fn basic_then_digest(
     if let Some(b) = body {
         req = req.body(b.to_vec());
     }
-    let resp = req.send()?;
+    let resp = req.send().map_err(without_query)?;
     if resp.status() != reqwest::StatusCode::UNAUTHORIZED {
         return Ok(resp);
     }
@@ -99,7 +108,7 @@ pub fn request_with_preemptive_auth(
 
     // HTTP: probe for digest challenge with empty GET, then send body once
     debug!("Probing for Digest challenge (preemptive auth)");
-    let probe_resp = client.get(url).send()?;
+    let probe_resp = client.get(url).send().map_err(without_query)?;
 
     if probe_resp.status() != reqwest::StatusCode::UNAUTHORIZED {
         // No auth required — send the real request without auth
@@ -114,7 +123,7 @@ pub fn request_with_preemptive_auth(
         if let Some(b) = body {
             req = req.body(b.to_vec());
         }
-        return Ok(req.send()?);
+        return Ok(req.send().map_err(without_query)?);
     }
 
     let www_auth = probe_resp
@@ -162,7 +171,7 @@ pub fn request_with_preemptive_auth(
         req = req.body(b.to_vec());
     }
 
-    let resp = req.send()?;
+    let resp = req.send().map_err(without_query)?;
     Ok(resp)
 }
 
@@ -180,7 +189,7 @@ pub fn probe_auth_header(
     use_https: bool,
 ) -> anyhow::Result<Option<String>> {
     debug!("Probing for Digest challenge");
-    let probe_resp = client.get(url).send()?;
+    let probe_resp = client.get(url).send().map_err(without_query)?;
 
     if probe_resp.status() != reqwest::StatusCode::UNAUTHORIZED {
         return Ok(None);
@@ -243,7 +252,7 @@ fn digest_request(
     if let Some(b) = body {
         req = req.body(b.to_vec());
     }
-    let resp = req.send()?;
+    let resp = req.send().map_err(without_query)?;
 
     if resp.status() != reqwest::StatusCode::UNAUTHORIZED {
         // No auth needed or different error
@@ -303,7 +312,7 @@ fn send_digest(
         req = req.body(b.to_vec());
     }
 
-    let resp = req.send()?;
+    let resp = req.send().map_err(without_query)?;
     Ok(resp)
 }
 
