@@ -186,7 +186,7 @@ const ALSO_READ_ONLY: &[&str] = &["snapshot_all", "poll_events"];
 fn notice(name: &str) -> Option<&'static str> {
     Some(match name {
         "reboot_camera" => "Disruptive: the camera stops recording and streaming while it restarts. Runs only with confirm set to true. Confirm with the user first.",
-        "activate_siren" => "Disruptive: sounds a siren and flashes a strobe at the camera's location, for at most 120 seconds (30 if no duration is given). Runs only with confirm set to true. Confirm with the user first.",
+        "activate_siren" => "Disruptive: sounds a siren and flashes a strobe at the camera's location. Without a profile it runs for at most 120 seconds (30 if no duration is given). A saved profile runs for as long as the profile says: this server cannot limit it. Runs only with confirm set to true. Confirm with the user first.",
         "set_io_port" => "Switches a physical output (relay): this can open doors or start equipment. Runs only with confirm set to true, and only for the ports the camera's allow_io_ports list names, if it has one. Confirm with the user first.",
         "stop_application" | "restart_application" => "Disruptive: the application stops working (and loses its state) while it is stopped. Confirm with the user first.",
         "delete_audio_clip" | "remove_overlay" | "remove_privacy_mask" | "remove_stream_profile" => "Destructive: the item is deleted and cannot be restored by this server. Confirm with the user first.",
