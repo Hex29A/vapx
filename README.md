@@ -401,7 +401,8 @@ vapx diff 192.168.1.100 --group-diff building_a -u admin
 
 # Backup/restore parameters
 vapx backup save 192.168.1.100 -u admin -o backup.json   # holds every parameter, passwords included: written 0600
-vapx backup restore 192.168.1.100 -u admin -i backup.json --dry-run
+vapx backup restore 192.168.1.100 -u admin -f backup.json --dry-run   # see what would change
+vapx backup restore 192.168.1.100 -u admin -f backup.json --yes       # writing needs --yes (or a yes at the prompt)
 
 # Overlay management
 vapx overlay list 192.168.1.100 -u admin
@@ -415,9 +416,10 @@ vapx stream rtsp 192.168.1.100
 vapx stream mjpeg 192.168.1.100 --resolution 1920x1080
 
 # Parameter templates (desired-state config)
-vapx template create 192.168.1.100 --groups root.Network,root.Time -u admin -o template.json
-vapx template apply 192.168.1.100 -u admin -i template.json --dry-run
-vapx template diff 192.168.1.100 -u admin -i template.json
+vapx template create 192.168.1.100 --groups root.Network,root.Time -u admin -o template.yaml
+vapx template apply 192.168.1.100 -u admin -f template.yaml --dry-run
+vapx template apply 192.168.1.100 -u admin -f template.yaml --yes
+vapx template diff 192.168.1.100 -u admin -f template.yaml
 
 # Security audit
 vapx audit 192.168.1.100 -u admin

@@ -35,6 +35,8 @@ fn camera() -> (u16, Log) {
                     "users=\"root\"\nviewer=\"root\"\noperator=\"root\"\nadmin=\"root\"\nptz=\"\"\n".to_string()
                 } else if line.contains("firmwaremanagement") {
                     r#"{"apiVersion":"1.0","data":{"activeFirmwareVersion":"11.0.0","isCommitted":true,"inactiveFirmwareVersion":"10.0.0"}}"#.to_string()
+                } else if line.contains("param.cgi") && line.contains("action=list") {
+                    "root.Image.I0.Appearance.Rotation=0\n".to_string()
                 } else {
                     "OK".to_string()
                 };
@@ -146,4 +148,34 @@ fn batch_passes_the_flag_on_to_every_camera() {
     assert!(writes(&log).is_empty(), "{:?}", log.lock().unwrap());
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(text.matches("would_send").count(), 2, "{text}");
+}
+
+/// `backup restore` and `template apply` overwrite settings, so they need `--yes` when nobody
+/// can be asked.
+fn overwriting_needs_yes(command: [&str; 2], file_name: &str, content: &str) {
+    let (port, log) = camera();
+    let file = std::env::temp_dir().join(format!("vapx-{}-{}-{file_name}", std::process::id(), port));
+    std::fs::write(&file, content).unwrap();
+    let args = [command[0], command[1], "127.0.0.1", "--file", file.to_str().unwrap()];
+
+    let out = run(port, &args, &[]);
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(2), "stderr: {err}");
+    assert!(err.contains("--yes"), "{err}");
+    assert!(writes(&log).is_empty(), "{:?}", log.lock().unwrap());
+
+    let out = run(port, &[&args[..], &["--yes"]].concat(), &[]);
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(writes(&log).len(), 1, "{:?}", log.lock().unwrap());
+    let _ = std::fs::remove_file(file);
+}
+
+#[test]
+fn backup_restore_needs_yes_before_it_writes() {
+    overwriting_needs_yes(["backup", "restore"], "backup.json", r#"{"root.Image.I0.Appearance.Rotation":"180"}"#);
+}
+
+#[test]
+fn template_apply_needs_yes_before_it_writes() {
+    overwriting_needs_yes(["template", "apply"], "template.yaml", "root.Image.I0.Appearance.Rotation: '180'\n");
 }

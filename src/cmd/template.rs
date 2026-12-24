@@ -70,6 +70,10 @@ pub enum TemplateCommands {
         #[arg(long)]
         dry_run: bool,
 
+        /// Confirm overwriting the camera's settings
+        #[arg(short, long)]
+        yes: bool,
+
         /// Request timeout in seconds
         #[arg(long)]
         timeout: Option<u64>,
@@ -137,7 +141,7 @@ impl TemplateCmd {
                     "source": host,
                 }));
             }
-            TemplateCommands::Apply { host, user, pass, insecure, port, file, dry_run, timeout } => {
+            TemplateCommands::Apply { host, user, pass, insecure, port, file, dry_run, yes, timeout } => {
                 let (creds, resolved_host) = resolve(
                     &host, user.as_deref(), pass.as_deref(), port, insecure,
                 )?;
@@ -186,6 +190,11 @@ impl TemplateCmd {
                     }));
                     return Ok(());
                 }
+
+                crate::cmd::confirm::confirm(
+                    &format!("Applying the template overwrites {} parameters on {host}", changes.len()),
+                    yes,
+                )?;
 
                 // Apply changes in batches
                 let mut ok_count = 0usize;
