@@ -708,7 +708,7 @@ credentials on AXIS OS 9.50 and later.
 
 The `confirm` argument of the dangerous tools is filled in by the calling model, so it guards against mistakes, not against a prompt injection: text in a log, an overlay or an event can talk a model into setting it. What an injection cannot change is how the server was started.
 
-- **Mode.** `--mode read|write|all` (or `VAPX_MCP_MODE`). `read` offers only the tools that change nothing, `write` adds the tools that change settings, and `all` adds the disruptive ones: `reboot_camera`, `activate_siren`, `set_io_port`, `param_set`, `imaging_set`, the guard tour tools, `set_motion_config`, firmware, disk and application tools. The default is **`read` over HTTP** and `all` over stdio, where the client is a program you started yourself. A tool outside the mode is left out of `tools/list` and refused if called by name. To let an HTTP server write, start it with `--mode write` or `--mode all`; the container image needs `-e VAPX_MCP_MODE=...` for the same reason.
+- **Mode.** `--mode read|write|all` (or `VAPX_MCP_MODE`). `read` offers only the tools that change nothing, `write` adds the tools that change settings, and `all` adds the disruptive ones: `reboot_camera`, `activate_siren`, `set_io_port`, `param_set`, `imaging_set`, the guard tour tools, `set_motion_config`, firmware, disk and application tools, and `configure_mqtt` and `o3c_mode`, which connect the camera to something outside it. The default is **`read` over HTTP** and `all` over stdio, where the client is a program you started yourself. A tool outside the mode is left out of `tools/list` and refused if called by name. To let an HTTP server write, start it with `--mode write` or `--mode all`; the container image needs `-e VAPX_MCP_MODE=...` for the same reason.
 - **Allowlist.** `--allow tool1,tool2` (or `VAPX_MCP_ALLOW`) offers only those tools, if the mode also permits them. A name that is not a tool stops the server at start-up, and a tool the mode shuts out is reported as a warning.
 - **`confirm`.** `reboot_camera`, `activate_siren` and `set_io_port` run only with `confirm: true`, like the firmware and disk tools. A siren runs for at most 120 seconds, 30 if the call gives no duration.
 - **Outputs.** `allow_io_ports` in a camera's entry in `cameras.yaml` (for example `allow_io_ports: ["0"]`) lists the only ports `set_io_port` may switch on that camera. Without it any port can be switched.
@@ -750,7 +750,7 @@ The endpoint is `http://127.0.0.1:8080/mcp` (Streamable HTTP, no SSE). Every req
 }
 ```
 
-- The server refuses to start without `VAPX_MCP_TOKEN`; `--insecure-no-auth` switches authentication off and is only for a trusted loopback setup. Tokens are compared in constant time.
+- The server refuses to start without `VAPX_MCP_TOKEN`; `--insecure-no-auth` switches authentication off and is refused unless `--bind` is a loopback address. Tokens are compared in constant time.
 - `--bind` is required: there is no default address, and nothing listens on all interfaces unless you pass `0.0.0.0` yourself.
 - Requests are accepted for the bind address, `localhost` and `127.0.0.1`. If clients reach the server by another name, add it with `--allowed-host <name>` (repeatable).
 - The connection is plain HTTP. Put a TLS-terminating proxy in front, or keep it on loopback or a private network.
