@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.41.0
+
+Follow-up to the review in v0.39.0 (#126). **One change can break existing use.**
+
+### Breaking changes
+- MCP: every JSON answer that carries something a camera said is wrapped in the untrusted-data marker, so it is no longer bare JSON. Read what is between the two `---` lines.
+
+### Fixed
+- MCP: names and values from the camera (parameters, stream profiles, guard tours, privacy masks and the rest) are marked as data, not instructions. New camera answers are marked by default, and these answers are not cut.
+
 ## v0.40.0
 
 Follow-ups to the review in v0.39.0 (#126). **One change can break existing use.**
