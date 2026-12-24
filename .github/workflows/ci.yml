@@ -89,7 +89,9 @@ jobs:
   build-other-os:
     strategy:
       matrix:
-        os: [windows-latest, macos-latest]
+        # Intel macOS runners: jobs for the arm64 ones are often cancelled
+        # because no runner picks them up in time.
+        os: [windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -124,10 +126,10 @@ jobs:
             os: windows-latest
             use_cross: false
           - target: aarch64-apple-darwin
-            os: macos-latest
+            os: macos-15-intel
             use_cross: false
           - target: x86_64-apple-darwin
-            os: macos-latest
+            os: macos-15-intel
             use_cross: false
 
     runs-on: ${{ matrix.os }}
