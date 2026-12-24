@@ -1,7 +1,7 @@
 //! Integration tests for vapx against a live Axis camera.
 //!
 //! These tests require a reachable camera. Set environment variables:
-//!   VAPX_TEST_HOST=192.168.1.100
+//!   VAPX_TEST_HOST=192.0.2.100
 //!   VAPX_TEST_USER=<user>
 //!   VAPX_TEST_PASS=<password>
 //!
@@ -186,7 +186,7 @@ fn test_info_wrong_credentials() {
 fn test_info_unreachable_host() {
     let output = vapx_bin()
         .env("VAPX_PASS", "x")
-        .args(["info", "192.168.255.254", "-u", "x"])
+        .args(["info", "192.0.2.254", "-u", "x"])
         .output()
         .expect("failed to run vapx");
 

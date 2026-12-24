@@ -190,9 +190,9 @@ defaults:
 
 cameras:
   entrance:
-    host: 192.168.1.100
+    host: 192.0.2.100
   parking:
-    host: 192.168.1.101
+    host: 192.0.2.101
     user: admin
     https: true
 
@@ -247,7 +247,7 @@ CI builds the three Linux targets above on `ubuntu-latest` runners. The `build-m
 cargo test --bin vapx
 
 # Full suite including integration (needs camera)
-VAPX_TEST_HOST=192.168.1.100 VAPX_TEST_USER=<user> VAPX_TEST_PASS=<password> cargo test
+VAPX_TEST_HOST=192.0.2.100 VAPX_TEST_USER=<user> VAPX_TEST_PASS=<password> cargo test
 
 # Integration tests skip gracefully if camera unreachable
 cargo test --test integration
