@@ -65,6 +65,10 @@ pub struct BackupRestoreCmd {
     #[arg(long)]
     pub dry_run: bool,
 
+    /// Confirm overwriting the camera's settings
+    #[arg(short, long)]
+    pub yes: bool,
+
     #[arg(short, long, env = "VAPX_USER")]
     pub user: Option<String>,
 
@@ -182,6 +186,11 @@ impl BackupRestoreCmd {
             }));
             return Ok(());
         }
+
+        crate::cmd::confirm::confirm(
+            &format!("Restoring overwrites {} parameters on {}", changes.len(), self.host),
+            self.yes,
+        )?;
 
         let mut ok_count = 0;
         let mut errors = Vec::new();
