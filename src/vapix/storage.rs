@@ -396,7 +396,7 @@ pub fn export_recording(
         .and_then(|v| v.to_str().ok())
         .map(|v| v.contains("xml") || v.contains("text"))
         .unwrap_or(false);
-    let bytes = resp.bytes()?.to_vec();
+    let bytes = resp.bytes().map_err(crate::vapix::auth::without_query)?.to_vec();
     if textual {
         let text = String::from_utf8_lossy(&bytes);
         if text.contains("Error") || text.contains("error") {
