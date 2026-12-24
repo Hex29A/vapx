@@ -174,8 +174,8 @@ impl TemplateCmd {
                     let diff_list: Vec<serde_json::Value> = changes.iter().map(|(k, curr, want)| {
                         serde_json::json!({
                             "param": k,
-                            "current": curr,
-                            "desired": want,
+                            "current": params::shown(k, curr),
+                            "desired": params::shown(k, want),
                         })
                     }).collect();
 
@@ -232,15 +232,15 @@ impl TemplateCmd {
                             diffs.push(serde_json::json!({
                                 "param": k,
                                 "change": "modified",
-                                "current": current_v,
-                                "desired": desired_v,
+                                "current": params::shown(k, current_v),
+                                "desired": params::shown(k, desired_v),
                             }));
                         }
                         None => {
                             diffs.push(serde_json::json!({
                                 "param": k,
                                 "change": "missing_on_camera",
-                                "desired": desired_v,
+                                "desired": params::shown(k, desired_v),
                             }));
                         }
                         _ => {} // matches

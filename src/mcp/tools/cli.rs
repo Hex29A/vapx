@@ -313,13 +313,7 @@ fn diff_params(args: &Args) -> anyhow::Result<Vec<Out>> {
     let total = diffs.len();
     diffs.truncate(MAX_DIFFS);
     for d in &mut diffs {
-        if d["param"].as_str().is_some_and(params::is_sensitive) {
-            for name in [a, b] {
-                if d.get(name).is_some() {
-                    d[name] = json!("[redacted]");
-                }
-            }
-        }
+        params::redact_diff(d, a, b);
     }
     Ok(json_out(&json!({
         "camera_a": a, "camera_b": b, "total_diffs": total, "truncated": total > MAX_DIFFS, "diffs": diffs,

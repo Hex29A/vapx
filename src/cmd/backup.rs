@@ -169,8 +169,8 @@ impl BackupRestoreCmd {
                     let cur = current.get(*k).map(|s| s.as_str()).unwrap_or("<missing>");
                     serde_json::json!({
                         "param": k,
-                        "current": cur,
-                        "backup": v,
+                        "current": params::shown(k, cur),
+                        "backup": params::shown(k, v),
                     })
                 })
                 .collect();

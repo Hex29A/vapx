@@ -113,6 +113,17 @@ pub fn shown(key: &str, value: &str) -> String {
     if is_sensitive(key) { "[redacted]".to_string() } else { value.to_string() }
 }
 
+/// Hide the values of a sensitive parameter in an entry from [`diff`].
+pub fn redact_diff(entry: &mut serde_json::Value, name_a: &str, name_b: &str) {
+    if entry["param"].as_str().is_some_and(is_sensitive) {
+        for name in [name_a, name_b] {
+            if entry.get(name).is_some() {
+                entry[name] = serde_json::json!("[redacted]");
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,6 +154,16 @@ root.D=4");
         assert_eq!(got, [("root.B", "modified"), ("root.C", "only_in_first"), ("root.D", "only_in_second")]);
         assert_eq!(d[0]["a"], "2");
         assert_eq!(d[0]["b"], "9");
+    }
+
+    #[test]
+    fn a_diff_of_a_password_shows_neither_value() {
+        let a = parse("root.X.Password=one");
+        let b = parse("root.X.Password=two");
+        let mut d = diff("a", "b", &a, &b);
+        redact_diff(&mut d[0], "a", "b");
+        assert_eq!(d[0]["a"], "[redacted]");
+        assert_eq!(d[0]["b"], "[redacted]");
     }
 
     #[test]
